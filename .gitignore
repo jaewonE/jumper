@@ -1,0 +1,14 @@
+# Build output (xcodebuild -derivedDataPath build) and packed releases
+/build/
+/dist/
+DerivedData/
+
+# Per-user Xcode state
+xcuserdata/
+*.xcuserstate
+
+# Editors and Finder
+.DS_Store
+.vscode/
+.idea/
+*.swp

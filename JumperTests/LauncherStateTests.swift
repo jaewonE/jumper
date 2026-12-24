@@ -1,0 +1,342 @@
+import XCTest
+
+/// The transitions of DESIGN 4 and the walkthrough of 6.6.
+final class LauncherStateTests: XCTestCase {
+    let youtube = testAction("YouTube")
+    let uuid3 = testAction("uuid-v3", input: .none)
+    let uuid4 = testAction("uuid-v4", input: .none)
+    let translate = testAction("translate", input: .required)
+    let calculator = AppEntry(path: "/System/Applications/Calculator.app", bundleID: "com.apple.calculator",
+                              englishName: "Calculator", koreanName: "계산기")
+    let uuidApp = AppEntry(path: "/Applications/UUID-Generator.app", bundleID: "x.uuid",
+                           englishName: "UUID-Generator", koreanName: nil)
+
+    func makeState() -> LauncherState {
+        let actions = [Action.make, youtube, uuid3, uuid4, translate]
+        let apps = [calculator, uuidApp]
+        return LauncherState(
+            search: { q in
+                var items: [ResultItem] = []
+                let candidates: [SearchCandidate<ResultItem>] =
+                    apps.map { SearchCandidate(item: .app($0), names: $0.searchNames, usage: UsageStats()) }
+                    + actions.map { SearchCandidate(item: .action($0), names: [$0.name], usage: UsageStats()) }
+                items = SearchRanker.rank(q, candidates).map(\.item)
+                items.append(.web(q))
+                return items
+            },
+            actions: { actions }
+        )
+    }
+
+    /// The F3 hint shows on the first screen only and goes with the first
+    /// character, composing jamo and a space included.
+    func testSettingsHintOnlyOnTheEmptyFirstScreen() {
+        var s = makeState()
+        XCTAssertTrue(s.showsSettingsHint)
+        for typed in ["a", "ㄱ", " ", "가"] {
+            s.setQuery(typed)
+            XCTAssertFalse(s.showsSettingsHint, typed)
+            s.setQuery("")
+            XCTAssertTrue(s.showsSettingsHint, "back after clearing \(typed)")
+        }
+        s.setQuery("you")
+        _ = s.handle(.tab)
+        XCTAssertNotNil(s.pinned)
+        XCTAssertFalse(s.showsSettingsHint, "pinned")
+        _ = s.handle(.enter)
+        _ = s.runFinished(youtube, outcome: ActionOutcome(kind: .success, output: "line", errorOutput: ""))
+        XCTAssertEqual(s.phase, .output)
+        XCTAssertFalse(s.showsSettingsHint, "output")
+        _ = s.handle(.escape)
+        _ = s.handle(.escape)
+        XCTAssertTrue(s.showsSettingsHint)
+    }
+
+    func testEnterOpensFirstAppAndCloses() {
+        var s = makeState()
+        s.setQuery("계산ㄱ")
+        XCTAssertEqual(s.selectedItem, .app(calculator))
+        XCTAssertEqual(s.handle(.enter), [.openApp(calculator), .close])
+    }
+
+    func testWebSearchOnlyWhenNothingMatches() {
+        var s = makeState()
+        s.setQuery("python")
+        XCTAssertEqual(s.results, [.web("python")])
+        XCTAssertEqual(s.handle(.enter), [.webSearch("python"), .close])
+
+        s.setQuery("calc")
+        XCTAssertEqual(s.handle(.commandEnter), [.webSearch("calc"), .close])
+    }
+
+    func testEscapeClearsThenCloses() {
+        var s = makeState()
+        s.setQuery("calc")
+        XCTAssertEqual(s.handle(.escape), [])
+        XCTAssertEqual(s.query, "")
+        XCTAssertEqual(s.handle(.escape), [.close])
+    }
+
+    // 6.6: you Tab Enter
+    func testYouTabEnter() {
+        var s = makeState()
+        s.setQuery("you")
+        XCTAssertEqual(s.handle(.tab), [])
+        XCTAssertEqual(s.pinned, youtube)
+        XCTAssertEqual(s.phase, .pinned)
+        XCTAssertEqual(s.query, "")
+        XCTAssertEqual(s.handle(.enter), [.run(youtube, input: nil)])
+        XCTAssertEqual(s.phase, .running)
+        // Opens the site, prints nothing: the window closes.
+        let fx = s.runFinished(youtube, outcome: ActionOutcome(kind: .success, output: "", errorOutput: ""))
+        XCTAssertEqual(fx, [.close])
+        XCTAssertEqual(s.phase, .search)
+    }
+
+    // 6.6: you Tab lofi Enter
+    func testYouTabInputEnter() {
+        var s = makeState()
+        s.setQuery("you")
+        _ = s.handle(.tab)
+        s.setQuery("lofi")
+        XCTAssertEqual(s.handle(.enter), [.run(youtube, input: "lofi")])
+    }
+
+    // 6.6: uu Tab → uuid-, both actions and the matching app listed;
+    // choose one, Enter → output; Enter copies.
+    func testUUTabThenChoose() {
+        var s = makeState()
+        s.setQuery("uu")
+        XCTAssertEqual(s.handle(.tab), [])
+        XCTAssertEqual(s.query, "uuid-")
+        XCTAssertEqual(s.phase, .candidates)
+        XCTAssertTrue(s.results.contains(.action(uuid3)))
+        XCTAssertTrue(s.results.contains(.action(uuid4)))
+        XCTAssertTrue(s.results.contains(.app(uuidApp)))
+        XCTAssertNotNil(s.selectedItem?.action)
+
+        // Move to uuid-v4 and run it straight from the list.
+        while s.selectedItem != .action(uuid4) { _ = s.handle(.down) }
+        XCTAssertEqual(s.handle(.enter), [.run(uuid4, input: nil)])
+        XCTAssertEqual(s.pinned, uuid4)
+        let fx = s.runFinished(uuid4, outcome: ActionOutcome(kind: .success, output: "8f14e45f\n", errorOutput: ""))
+        XCTAssertEqual(fx, [])
+        XCTAssertEqual(s.phase, .output)
+        XCTAssertEqual(s.output?.lines, ["8f14e45f"])
+        XCTAssertEqual(s.handle(.enter), [.copy("8f14e45f")])
+        XCTAssertTrue(s.copied)
+        XCTAssertEqual(s.phase, .output, "copying keeps the window")
+    }
+
+    func testTabInCandidatesPinsChosen() {
+        var s = makeState()
+        s.setQuery("uu")
+        _ = s.handle(.tab)
+        while s.selectedItem != .action(uuid4) { _ = s.handle(.down) }
+        _ = s.handle(.tab)
+        XCTAssertEqual(s.pinned, uuid4)
+    }
+
+    /// uu Tab → uuid-; the next Tab has nothing more to fill and pins the
+    /// highlighted action instead of filling uuid-v.
+    func testTabTwiceFromUUPinsSelected() {
+        var s = makeState()
+        s.setQuery("uu")
+        _ = s.handle(.tab)
+        XCTAssertEqual(s.query, "uuid-")
+        _ = s.handle(.tab)
+        XCTAssertEqual(s.phase, .pinned)
+        XCTAssertEqual(s.pinned, uuid3)
+    }
+
+    func testSecondTabWithNothingToFillPinsSelected() {
+        var s = makeState()
+        s.setQuery("uuid-v")
+        _ = s.handle(.tab)
+        XCTAssertEqual(s.phase, .pinned)
+        XCTAssertNotNil(s.pinned)
+    }
+
+    func testRequiredActionFromListPinsInstead() {
+        var s = makeState()
+        s.setQuery("transl")
+        XCTAssertEqual(s.selectedItem, .action(translate))
+        XCTAssertEqual(s.handle(.enter), [])
+        XCTAssertEqual(s.pinned, translate)
+        // Still needs input.
+        XCTAssertEqual(s.handle(.enter), [])
+        s.setQuery("hello")
+        XCTAssertEqual(s.handle(.enter), [.run(translate, input: "hello")])
+    }
+
+    func testBackspaceAndEscapeUnpin() {
+        var s = makeState()
+        s.setQuery("you")
+        _ = s.handle(.tab)
+        _ = s.handle(.backspaceOnEmpty)
+        XCTAssertNil(s.pinned)
+        XCTAssertEqual(s.query, "YouTube")
+        XCTAssertEqual(s.phase, .search)
+
+        _ = s.handle(.tab)
+        XCTAssertEqual(s.pinned, youtube)
+        _ = s.handle(.escape)
+        XCTAssertNil(s.pinned)
+        XCTAssertEqual(s.query, "")
+    }
+
+    func testOutputEditingReturnsToPinned() {
+        var s = makeState()
+        s.setQuery("you")
+        _ = s.handle(.tab)
+        _ = s.handle(.enter)
+        _ = s.runFinished(youtube, outcome: ActionOutcome(kind: .success, output: "a\nb\n", errorOutput: ""))
+        XCTAssertEqual(s.handle(.down), [])
+        XCTAssertEqual(s.outputSelection, 1)
+        XCTAssertEqual(s.handle(.copyAll), [.copy("a\nb")])
+        s.setQuery("x")
+        XCTAssertEqual(s.phase, .pinned)
+        XCTAssertNil(s.output)
+
+        _ = s.handle(.enter)
+        _ = s.runFinished(youtube, outcome: ActionOutcome(kind: .success, output: "c", errorOutput: ""))
+        _ = s.handle(.escape)
+        XCTAssertEqual(s.phase, .pinned)
+        XCTAssertEqual(s.pinned, youtube)
+    }
+
+    func testErrorShowsStderrAndKeepsWindow() {
+        var s = makeState()
+        s.setQuery("you")
+        _ = s.handle(.tab)
+        _ = s.handle(.enter)
+        let fx = s.runFinished(youtube, outcome: ActionOutcome(kind: .failure("Exited with code 1."), output: "", errorOutput: "boom\n"))
+        XCTAssertEqual(fx, [])
+        XCTAssertEqual(s.phase, .output)
+        XCTAssertEqual(s.output?.error, "boom\nExited with code 1.")
+        // No line to copy: Enter runs again.
+        XCTAssertEqual(s.handle(.enter), [.run(youtube, input: nil)])
+    }
+
+    func testEscapeWhileRunningCancels() {
+        var s = makeState()
+        s.setQuery("you")
+        _ = s.handle(.tab)
+        _ = s.handle(.enter)
+        XCTAssertEqual(s.handle(.escape), [.cancel])
+        XCTAssertEqual(s.handle(.enter), [])
+        _ = s.runFinished(youtube, outcome: ActionOutcome(kind: .cancelled, output: "", errorOutput: ""))
+        XCTAssertEqual(s.phase, .pinned)
+    }
+
+    // 6.6: make Tab "uuid v4 생성" Enter
+    func testMakeFlowAutoRuns() {
+        var s = makeState()
+        s.setQuery("make")
+        _ = s.handle(.tab)
+        XCTAssertEqual(s.pinned, Action.make)
+        XCTAssertEqual(s.handle(.enter), [], "an empty prompt does nothing")
+        s.setQuery("uuid v4 생성")
+        XCTAssertEqual(s.handle(.enter), [.make(prompt: "uuid v4 생성")])
+        XCTAssertEqual(s.phase, .making(.generating))
+        XCTAssertTrue(s.keepsWindowOpen)
+        s.makeProgress(.checking)
+        XCTAssertEqual(s.phase, .making(.checking))
+
+        let fx = s.makeFinished(uuid4, answer: "만들었습니다.", autoRun: true)
+        XCTAssertEqual(fx, [.run(uuid4, input: nil)])
+        XCTAssertEqual(s.pinned, uuid4)
+        XCTAssertTrue(s.keepsWindowOpen)
+        let done = s.runFinished(uuid4, outcome: ActionOutcome(kind: .success, output: "8f14\n", errorOutput: ""))
+        XCTAssertEqual(done, [])
+        XCTAssertEqual(s.output, OutputContent(answer: "만들었습니다.", lines: ["8f14"], error: nil))
+        XCTAssertTrue(s.keepsWindowOpen)
+        XCTAssertEqual(s.handle(.openCode), [.openCode(uuid4)])
+        XCTAssertEqual(s.handle(.deleteAction), [.deleteAction(uuid4)])
+    }
+
+    func testMakeWithSilentActionStillShowsAnswer() {
+        var s = makeState()
+        s.setQuery("make")
+        _ = s.handle(.tab)
+        s.setQuery("open youtube")
+        _ = s.handle(.enter)
+        _ = s.makeFinished(youtube, answer: "YouTube 액션", autoRun: true)
+        let fx = s.runFinished(youtube, outcome: ActionOutcome(kind: .success, output: "", errorOutput: ""))
+        XCTAssertEqual(fx, [], "make's run never closes the window")
+        XCTAssertEqual(s.output?.answer, "YouTube 액션")
+    }
+
+    func testMakeRequiredInputDoesNotRun() {
+        var s = makeState()
+        s.setQuery("make")
+        _ = s.handle(.tab)
+        s.setQuery("translate")
+        _ = s.handle(.enter)
+        XCTAssertEqual(s.makeFinished(translate, answer: "a", autoRun: true), [])
+        XCTAssertEqual(s.phase, .output)
+        XCTAssertEqual(s.pinned, translate)
+        s.setQuery("hi")
+        XCTAssertEqual(s.handle(.enter), [.run(translate, input: "hi")])
+    }
+
+    func testMakeAutoRunOff() {
+        var s = makeState()
+        s.setQuery("make")
+        _ = s.handle(.tab)
+        s.setQuery("uuid")
+        _ = s.handle(.enter)
+        XCTAssertEqual(s.makeFinished(uuid4, answer: "a", autoRun: false), [])
+        XCTAssertEqual(s.output?.answer, "a")
+    }
+
+    func testMakeFailureKeepsPromptForRetry() {
+        var s = makeState()
+        s.setQuery("make")
+        _ = s.handle(.tab)
+        s.setQuery("uuid")
+        _ = s.handle(.enter)
+        s.makeFailed("Not logged in")
+        XCTAssertEqual(s.phase, .output)
+        XCTAssertEqual(s.query, "uuid")
+        XCTAssertEqual(s.pinned, Action.make)
+        XCTAssertEqual(s.handle(.enter), [.make(prompt: "uuid")])
+    }
+
+    func testMakeAutoRunFailureShowsAnswerAndError() {
+        var s = makeState()
+        s.setQuery("make")
+        _ = s.handle(.tab)
+        s.setQuery("x")
+        _ = s.handle(.enter)
+        _ = s.makeFinished(uuid4, answer: "ans", autoRun: true)
+        _ = s.runFinished(uuid4, outcome: ActionOutcome(kind: .failure("Exited with code 2."), output: "", errorOutput: ""))
+        XCTAssertEqual(s.output?.answer, "ans")
+        XCTAssertEqual(s.output?.error, "Exited with code 2.")
+        XCTAssertEqual(s.pinned, uuid4, "the action stays")
+    }
+
+    func testOutputWhileHiddenIsShownOnce() {
+        var s = makeState()
+        s.setQuery("you")
+        _ = s.handle(.tab)
+        _ = s.handle(.enter)
+        s.prepareForShow()
+        XCTAssertEqual(s.phase, .running, "work in progress survives reopening")
+        _ = s.runFinished(youtube, outcome: ActionOutcome(kind: .success, output: "late", errorOutput: ""), visible: false)
+        s.prepareForShow()
+        XCTAssertEqual(s.output?.lines, ["late"])
+        s.didHide()
+        s.prepareForShow()
+        XCTAssertNil(s.output)
+        XCTAssertEqual(s.phase, .search)
+    }
+
+    func testReopenKeepsSearchText() {
+        var s = makeState()
+        s.setQuery("calc")
+        s.prepareForShow()
+        XCTAssertEqual(s.query, "calc")
+        XCTAssertEqual(s.selectedItem, .app(calculator))
+    }
+}

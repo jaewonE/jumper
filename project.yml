@@ -1,0 +1,88 @@
+name: Jumper
+options:
+  bundleIdPrefix: io.github.jaewone
+  deploymentTarget:
+    macOS: "14.0"
+  xcodeVersion: "15.0"
+  developmentLanguage: en
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    OTHER_CODE_SIGN_FLAGS: --timestamp=none
+    ENABLE_HARDENED_RUNTIME: YES
+    DEAD_CODE_STRIPPING: YES
+  configs:
+    Release:
+      ARCHS: "arm64 x86_64"
+      ONLY_ACTIVE_ARCH: NO
+      # Strip debug symbols (and the build machine's paths in them) from the
+      # shipped binary before it is signed. Debug info goes to a dSYM beside
+      # the app, which is not packed into the DMG.
+      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+      DEPLOYMENT_POSTPROCESSING: YES
+      STRIP_INSTALLED_PRODUCT: YES
+      STRIP_STYLE: all
+      STRIP_SWIFT_SYMBOLS: YES
+      COPY_PHASE_STRIP: YES
+      SWIFT_COMPILATION_MODE: wholemodule
+      SWIFT_OPTIMIZATION_LEVEL: -O
+
+packages:
+  HotKey:
+    url: https://github.com/soffes/HotKey
+    from: "0.2.1"
+
+targets:
+  Jumper:
+    type: application
+    platform: macOS
+    sources:
+      - path: Jumper
+        excludes:
+          - "Resources/Info.plist"
+          - "Resources/*.entitlements"
+    dependencies:
+      - package: HotKey
+    settings:
+      base:
+        PRODUCT_NAME: Jumper
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.jaewone.jumper
+        INFOPLIST_FILE: Jumper/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Jumper/Resources/Jumper.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/../Frameworks"
+
+  # Logic tests. They compile the UI-free sources directly, so no app host
+  # (with its hotkey and menu bar item) is launched while they run.
+  JumperTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: JumperTests
+      - path: Jumper/Core
+      - path: Jumper/Actions
+      - path: Jumper/AI
+      - path: Jumper/App/L10n.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.jaewone.jumper.tests
+        GENERATE_INFOPLIST_FILE: YES
+        ENABLE_HARDENED_RUNTIME: NO
+
+schemes:
+  Jumper:
+    build:
+      targets:
+        Jumper: all
+        JumperTests: [test]
+    test:
+      targets:
+        - JumperTests

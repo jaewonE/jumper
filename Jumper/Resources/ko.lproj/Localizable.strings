@@ -1,0 +1,199 @@
+/* Jumper, Korean. Keys are the English text. */
+
+/* Launcher */
+"Search apps and actions" = "앱과 액션 검색";
+"Describe the action to make…" = "만들 액션을 설명하세요…";
+"Press Enter to run" = "Enter를 눌러 실행";
+"Input (optional)…" = "입력 (선택)…";
+"Input…" = "입력…";
+"Running…" = "실행 중…";
+"Making the action…" = "액션 만드는 중…";
+"Checking the code…" = "코드 확인 중…";
+"Fixing the code…" = "코드 고치는 중…";
+"Saving…" = "등록 중…";
+"Copied" = "복사됨";
+"Click to copy" = "클릭하면 복사";
+"Search the web for “%@”" = "웹에서 “%@” 검색";
+"Application" = "앱";
+"Action" = "액션";
+"Default browser" = "기본 브라우저";
+"Make a new action with %@" = "%@(으)로 새 액션 만들기";
+"Make a new action with AI" = "AI로 새 액션 만들기";
+"Open AI Settings" = "AI 설정 열기";
+"Open Settings" = "설정 열기";
+"The script is missing." = "스크립트 파일이 없습니다.";
+"Press ⌘⌫ again to delete “%@”." = "⌘⌫를 한 번 더 누르면 “%@”을(를) 삭제합니다.";
+"Deleted “%@”." = "“%@”을(를) 삭제했습니다.";
+
+/* Key hints */
+"open" = "열기";
+"run" = "실행";
+"search" = "검색";
+"action" = "액션";
+"web" = "웹 검색";
+"make" = "만들기";
+"code" = "코드 보기";
+"back" = "뒤로";
+"cancel" = "취소";
+"copy" = "복사";
+"copy all" = "모두 복사";
+"delete" = "액션 삭제";
+"settings" = "설정";
+
+/* Running */
+"Exited with code %d." = "종료 코드 %d로 끝났습니다.";
+"Stopped by signal %d." = "신호 %d로 중단되었습니다.";
+"Timed out after %d seconds." = "%d초 제한 시간을 넘겨 중단했습니다.";
+"Stopped: output passed 1 MB." = "출력이 1MB를 넘어 중단했습니다.";
+"Could not start: %@" = "실행하지 못했습니다: %@";
+"The script is missing: %@" = "스크립트 파일이 없습니다: %@";
+"The file is not executable: %@ (chmod +x)" = "실행 권한이 없는 파일입니다: %@ (chmod +x)";
+"python3 was not found. Set its path in Settings → AI." = "python3를 찾지 못했습니다. 설정 → AI에서 경로를 지정하세요.";
+"Cancelled." = "취소했습니다.";
+
+/* make and AI providers */
+"No AI provider is set up yet. Choose one in Settings → AI." = "아직 AI 공급자를 정하지 않았습니다. 설정 → AI에서 고르세요.";
+"%@ (%@) was not found. Install it, or set its path in Settings → AI." = "%1$@(%2$@)를 찾지 못했습니다. 설치하거나 설정 → AI에서 경로를 지정하세요.";
+"%@ is not logged in. Run `%@` in Terminal and log in, then try again." = "%1$@에 로그인되어 있지 않습니다. 터미널에서 `%2$@`를 실행해 로그인한 뒤 다시 시도하세요.";
+"%@ usage limit reached. Try again later." = "%@ 사용 한도에 도달했습니다. 나중에 다시 시도하세요.";
+"The chosen %@ model cannot be used. Pick another one in Settings → AI." = "고른 %@ 모델을 쓸 수 없습니다. 설정 → AI에서 다른 모델을 고르세요.";
+"%@ did not answer within %d seconds." = "%1$@가 %2$d초 안에 응답하지 않았습니다.";
+"%@'s answer could not be read." = "%@의 응답을 해석하지 못했습니다.";
+"%@ failed." = "%@ 실행에 실패했습니다.";
+"Exited with an error." = "오류로 끝났습니다.";
+"The model list could not be read." = "모델 목록을 읽지 못했습니다.";
+"“%@” is no longer in the model list." = "“%@”이(가) 모델 목록에 없습니다.";
+"“%@” does not offer the reasoning level “%@”." = "“%1$@”은(는) 추론 수준 “%2$@”을(를) 지원하지 않습니다.";
+"The answer did not have the expected shape." = "응답이 예상한 형식이 아닙니다.";
+"Open YouTube, or search it" = "YouTube를 열거나 검색합니다";
+"The generated script has a syntax error." = "만든 스크립트에 문법 오류가 있습니다.";
+
+/* Actions store */
+"The name is empty." = "이름이 비어 있습니다.";
+"An action named “%@” already exists." = "“%@” 이름의 액션이 이미 있습니다.";
+"“make” is built in and cannot be changed." = "“make”는 내장 액션이라 바꿀 수 없습니다.";
+
+/* Menu bar */
+"Open Jumper" = "Jumper 열기";
+"Hotkey" = "단축키";
+"Settings…" = "설정…";
+"Quit Jumper" = "Jumper 종료";
+
+/* Settings */
+"Jumper Settings" = "Jumper 설정";
+"General" = "일반";
+"Actions" = "액션";
+"About" = "정보";
+"AI" = "AI";
+"Show icon in menu bar" = "메뉴 막대에 아이콘 표시";
+"Without it, press F3 in the launcher or open Jumper again from Finder to get here." = "아이콘이 없어도 런처에서 F3를 누르거나 Finder에서 Jumper를 다시 열면 이 창이 열립니다.";
+"Launch at login" = "로그인 시 실행";
+"Spotlight still uses ⌘ Space. In Keyboard → Keyboard Shortcuts → Spotlight, turn off “Show Spotlight search”." = "Spotlight가 아직 ⌘ Space를 쓰고 있습니다. 키보드 → 키보드 단축키 → Spotlight에서 “Spotlight 검색 보기”를 끄세요.";
+"Fix" = "열기";
+"Web search address" = "웹 검색 주소";
+"{query} is replaced with the search text. Pages open in the default browser." = "{query} 자리에 검색어가 들어갑니다. 기본 브라우저로 엽니다.";
+"No actions yet. Type make, press Tab and describe one, or add a script file." = "아직 액션이 없습니다. make를 입력하고 Tab을 누른 뒤 설명하거나, 스크립트 파일을 추가하세요.";
+"Add from file…" = "파일로 추가…";
+"Open actions folder" = "액션 폴더 열기";
+"Add from a prompt" = "프롬프트로 추가";
+"Make" = "만들기";
+"Making…" = "만드는 중…";
+"Choose a script. .sh runs with bash, .py with python3, anything else as an executable." = "스크립트를 고르세요. .sh는 bash로, .py는 python3로, 그 밖의 파일은 실행 파일로 실행합니다.";
+"Added “%@”." = "“%@”을(를) 추가했습니다.";
+"Script missing" = "파일 없음";
+"Name" = "이름";
+"Input" = "입력";
+"None" = "없음";
+"Optional" = "선택";
+"Required" = "필수";
+"Time limit" = "제한 시간";
+"%d seconds" = "%d초";
+"Prompt: %@" = "프롬프트: %@";
+"Open code" = "코드 열기";
+"Show in Finder" = "Finder에서 보기";
+"Delete…" = "삭제…";
+"Delete “%@”?" = "“%@”을(를) 삭제할까요?";
+"Cancel" = "취소";
+"Delete" = "삭제";
+"The action folder and its script are removed." = "액션 폴더와 스크립트를 지웁니다.";
+"The action is removed. Your script file is left where it is." = "액션만 지우고, 스크립트 파일은 그대로 둡니다.";
+"Model" = "모델";
+"Run actions right after make" = "만든 뒤 자동 실행";
+"A new action runs once, with no input, before you have read its code. Turn this off to read it first." = "새 액션은 코드를 보기 전에 입력 없이 한 번 실행됩니다. 먼저 코드를 보려면 끄세요.";
+"Find on PATH" = "PATH에서 찾기";
+"Version %@" = "버전 %@";
+"A launcher for apps, web search and your own script actions." = "앱 검색, 웹 검색, 직접 만든 스크립트 액션을 위한 런처입니다.";
+"License: GNU General Public License v3.0 or later. This program comes with ABSOLUTELY NO WARRANTY." = "라이선스: GNU General Public License v3.0 이상. 이 프로그램은 어떠한 보증도 하지 않습니다.";
+"Source code" = "소스 코드";
+"License" = "라이선스";
+"Uses HotKey by Sam Soffes (MIT License)." = "Sam Soffes의 HotKey(MIT 라이선스)를 사용합니다.";
+"Third-party notices" = "외부 라이선스 고지";
+
+/* Icon and colour */
+"Icon" = "아이콘";
+"Change icon and colour…" = "아이콘과 색 바꾸기…";
+"Change icon and colour" = "아이콘과 색 바꾸기";
+"Page" = "화면";
+"Colour" = "색";
+"Preview" = "미리보기";
+"Default colour" = "기본 색";
+"Default icon" = "기본 아이콘";
+"Brightness" = "밝기";
+"HEX" = "HEX";
+"HEX colour" = "HEX 색";
+"Use #RRGGBB." = "#RRGGBB 형식으로 입력하세요.";
+"Colour wheel" = "색상환";
+"Hue %d°, saturation %d%%" = "색상 %1$d°, 채도 %2$d%%";
+"Very light or dark colours are drawn a little darker or lighter so the icon stays visible. The saved value is kept as chosen." = "아주 밝거나 어두운 색은 아이콘이 보이도록 조금 어둡게 또는 밝게 그립니다. 저장되는 값은 고른 그대로입니다.";
+"Search symbols (English or Korean)" = "심볼 검색 (영어 또는 한국어)";
+"%d symbols" = "심볼 %d개";
+"No symbols match." = "맞는 심볼이 없습니다.";
+"Opens the editor" = "편집 화면을 엽니다";
+"Closes the editor" = "편집 화면을 닫습니다";
+"Uses %@ (Settings → AI). Actions made here are saved but not run." = "%@를 씁니다(설정 → AI). 여기서 만든 액션은 등록만 하고 실행하지 않습니다.";
+"Choose an AI provider in Settings → AI first. Actions made here are saved but not run." = "먼저 설정 → AI에서 AI 공급자를 고르세요. 여기서 만든 액션은 등록만 하고 실행하지 않습니다.";
+
+/* Settings → AI */
+"make writes actions with one of these command line tools, using your own account. Nothing here runs until you choose it on this page." = "make는 아래 명령줄 도구 중 하나로, 내 계정을 써서 액션을 만듭니다. 이 화면에서 고르기 전에는 아무것도 실행하지 않습니다.";
+"Python" = "Python";
+"Path to python3" = "python3 경로";
+"Choose…" = "선택…";
+"Check" = "확인";
+"Not checked yet." = "아직 확인하지 않았습니다.";
+"Checking…" = "확인 중…";
+"Python %@ works." = "Python %@이(가) 실행됩니다.";
+"Used to check scripts that make writes in Python, and to run Python actions." = "make가 쓴 Python 스크립트를 검사하고 Python 액션을 실행할 때 씁니다.";
+"No Python was found. Install Python 3 or choose it." = "Python을 찾지 못했습니다. Python 3를 설치하거나 직접 고르세요.";
+"Choose a python3 executable." = "python3 실행 파일을 고르세요.";
+"No file at %@." = "%@에 파일이 없습니다.";
+"%@ cannot be run." = "%@을(를) 실행할 수 없습니다.";
+"/usr/bin/python3 needs the Xcode command line tools. Install them with `xcode-select --install`, or choose another Python." = "/usr/bin/python3를 쓰려면 Xcode 명령줄 도구가 필요합니다. `xcode-select --install`로 설치하거나 다른 Python을 고르세요.";
+"It ran but did not report a Python 3 version." = "실행했지만 Python 3 버전이 나오지 않았습니다.";
+"Provider" = "공급자";
+"Check Python first: the provider can be chosen once Python runs." = "먼저 Python을 확인하세요. Python이 실행되어야 공급자를 고를 수 있습니다.";
+"in use" = "사용 중";
+"Not installed. Install %@ to use it, or set its path." = "설치되어 있지 않습니다. 쓰려면 %@를 설치하거나 경로를 지정하세요.";
+"Set path…" = "경로 지정…";
+"Done" = "완료";
+"Choose a provider first." = "먼저 공급자를 고르세요.";
+"Choose a model…" = "모델 고르기…";
+"Reading the model list…" = "모델 목록 읽는 중…";
+"Try again" = "다시 시도";
+"Reasoning" = "추론 수준";
+"Sending a short request to %@…" = "%@에 짧은 요청을 보내는 중…";
+"Check connection" = "연결 확인";
+"This choice is saved." = "이 설정이 저장되어 있습니다.";
+"In use: %@" = "사용 중: %@";
+"Connected. %@ · %@ is saved." = "연결되었습니다. %1$@ · %2$@을(를) 저장했습니다.";
+"The previous setting (%@) is kept." = "이전 설정(%@)을 그대로 둡니다.";
+"Nothing was saved." = "아무것도 저장하지 않았습니다.";
+"The check sends one short request with your account. The choice is saved only if it succeeds." = "확인하면 내 계정으로 짧은 요청을 한 번 보냅니다. 성공해야만 저장합니다.";
+
+/* Action folders that are not shown */
+"Not shown" = "표시하지 않는 액션";
+"action.json is missing or cannot be read." = "action.json이 없거나 읽을 수 없습니다.";
+"action.json is not valid JSON." = "action.json이 올바른 JSON이 아닙니다.";
+"“%@” is missing." = "“%@” 항목이 없습니다.";
+"“%@” has the wrong type." = "“%@” 항목의 형식이 틀렸습니다.";
+"“%@” has an unknown value." = "“%@” 항목의 값을 알 수 없습니다.";
+"Hidden: folder “%@” already uses the name “%@”." = "숨김: “%1$@” 폴더가 이미 “%2$@” 이름을 쓰고 있습니다.";
