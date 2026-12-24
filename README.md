@@ -14,6 +14,10 @@
 
 ---
 
+<p align="center">
+  <img src="docs/demo.gif" width="680" alt="make creates a YouTube action from a description, then the action searches YouTube for Never Gonna Give You Up">
+</p>
+
 Jumper opens with a hotkey and does three things:
 
 1. **Open apps** by their English or Korean name. Hangul is matched jamo by jamo, so `계산기` stays in the results at every keystroke (`ㄱ`, `계`, `곗`, `계사`, …).
