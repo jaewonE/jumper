@@ -86,8 +86,16 @@ final class LauncherPanel: NSPanel {
     // MARK: - Open and close
 
     func showPanel() {
+        if isShown {
+            makeKeyAndOrderFront(nil)
+            focusQuery(selectingAll: false)
+            return
+        }
+        // Keep the window where it is when reversing an in-progress close.
+        let resumingClose = isVisible && animator.isClosing
         controller.willShow()
-        if topEdge == nil { placeOnScreenUnderMouse() }
+        if !resumingClose { placePanel() }
+        updateContentHeightLimit()
         makeKeyAndOrderFront(nil)
         animator.open()
         focusQuery(selectingAll: true)
@@ -95,6 +103,7 @@ final class LauncherPanel: NSPanel {
 
     func hidePanel() {
         guard isVisible, !animator.isClosing else { return }
+        rememberPosition()
         animator.close { [weak self] in
             guard let self else { return }
             self.orderOut(nil)
@@ -112,14 +121,56 @@ final class LauncherPanel: NSPanel {
         }
     }
 
-    /// A fifth of the way down the screen the mouse is on, centred.
-    private func placeOnScreenUnderMouse() {
+    /// Saves the current position when it changed, in either placement mode.
+    func rememberPosition() {
+        guard topEdge != nil || isVisible else { return }
+        let position = PanelPosition(
+            x: Double(frame.minX.rounded()),
+            top: Double((topEdge ?? frame.maxY).rounded())
+        )
+        controller.updateConfig { $0.lastPanelPosition = position }
+    }
+
+    /// Places the panel according to `panelPlacement` on the screen under the mouse
+    /// (or at the saved position if its query bar fits on a connected screen).
+    private func placePanel() {
         let mouse = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
-        let area = screen.visibleFrame
-        let top = area.maxY - area.height / 5
-        topEdge = top
-        setFrameOrigin(NSPoint(x: area.midX - frame.width / 2, y: top - frame.height))
+        let screens = NSScreen.screens
+        guard let activeScreen = screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
+        let position = PanelPosition.resolve(
+            placement: controller.config.panelPlacement,
+            saved: controller.config.lastPanelPosition,
+            activeVisibleFrame: activeScreen.visibleFrame,
+            visibleFrames: screens.map(\.visibleFrame),
+            panelWidth: frame.width,
+            barHeight: Metrics.barHeight
+        )
+        topEdge = CGFloat(position.top)
+        setFrameOrigin(NSPoint(x: CGFloat(position.x), y: CGFloat(position.top) - frame.height))
+    }
+
+    private func screenForPanel() -> NSScreen? {
+        if let topEdge {
+            let anchor = NSPoint(x: frame.midX, y: topEdge - Metrics.barHeight / 2)
+            if let screen = NSScreen.screens.first(where: { $0.frame.contains(anchor) }) {
+                return screen
+            }
+        }
+        if let screen = self.screen { return screen }
+        let mouse = NSEvent.mouseLocation
+        return NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main
+    }
+
+    /// Shrinks the grid and output height caps when the screen below `topEdge` is short.
+    private func updateContentHeightLimit() {
+        guard let area = screenForPanel()?.visibleFrame else { return }
+        let top = topEdge ?? CGFloat(PanelPosition.topCenter(in: area, panelWidth: frame.width).top)
+        // Reserve room for the query bar, hairline, footer and a bottom margin.
+        let reserved: CGFloat = Metrics.barHeight + 60
+        let available = max(0, top - area.minY - reserved)
+        if abs(controller.availableBodyHeight - available) > 0.5 {
+            controller.availableBodyHeight = available
+        }
     }
 
     /// Puts the caret in the query field, retrying briefly while SwiftUI
@@ -227,6 +278,11 @@ final class LauncherPanel: NSPanel {
 extension LauncherPanel: NSWindowDelegate {
     func windowDidMove(_ notification: Notification) {
         topEdge = frame.maxY
+        updateContentHeightLimit()
+    }
+
+    func windowDidChangeScreen(_ notification: Notification) {
+        updateContentHeightLimit()
     }
 
     func windowWillReturnFieldEditor(_ sender: NSWindow, to client: Any?) -> Any? {

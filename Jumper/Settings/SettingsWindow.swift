@@ -37,6 +37,10 @@ final class SettingsWindow {
         window.isMovableByWindowBackground = true
     }
 
+    func relocalize() {
+        window.title = L(Self.title)
+    }
+
     func present(section: SettingsSection?) {
         if let section { navigation.section = section }
         window.makeKeyAndOrderFront(nil)

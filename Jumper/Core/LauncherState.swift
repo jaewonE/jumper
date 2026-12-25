@@ -100,6 +100,12 @@ struct LauncherState {
         phase == .search && pinned == nil && query.isEmpty && output == nil
     }
 
+    /// The all-apps grid on the empty first screen. Shares the same rules
+    /// as the settings hint; the user preference is checked by the view.
+    var showsAppGrid: Bool {
+        showsSettingsHint
+    }
+
     /// Whether losing focus should leave the window up.
     var keepsWindowOpen: Bool {
         if case .making = phase { return true }

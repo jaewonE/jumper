@@ -13,9 +13,9 @@ struct AppEntry: Equatable, Hashable {
     /// the names do not ("Visual Studio Code" for an app named "Code").
     var fileName: String? = nil
 
-    /// The name in the system language.
+    /// The name in Jumper's language (Settings → General).
     var displayName: String {
-        AppEntry.prefersKorean ? (koreanName ?? englishName) : englishName
+        AppLanguage.current == .korean ? (koreanName ?? englishName) : englishName
     }
 
     /// Every name the app can be found by, without repeats.
@@ -30,7 +30,13 @@ struct AppEntry: Equatable, Hashable {
 
     var usageKey: String { UsageStore.appKey(bundleID: bundleID, path: path) }
 
-    static let prefersKorean = Locale.preferredLanguages.first?.hasPrefix("ko") ?? false
+    /// Apps sorted by their display name in the current language.
+    static func sortedForGrid(_ apps: [AppEntry]) -> [AppEntry] {
+        apps.sorted { a, b in
+            let order = a.displayName.localizedStandardCompare(b.displayName)
+            return order != .orderedSame ? order == .orderedAscending : a.path < b.path
+        }
+    }
 }
 
 /// Finding apps and reading their names (DESIGN 5.4).

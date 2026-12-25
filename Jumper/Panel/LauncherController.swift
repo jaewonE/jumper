@@ -6,13 +6,23 @@ import SwiftUI
 @MainActor
 final class LauncherController: ObservableObject {
     @Published private(set) var state: LauncherState! = nil
-    @Published private(set) var config: JumperConfig
+    /// Whatever sets this also puts the app's language in line with it.
+    @Published private(set) var config: JumperConfig {
+        didSet { applyLanguage() }
+    }
     /// When the current run or `make` started, for the progress display.
     @Published private(set) var busySince: Date?
     /// "Running…" is shown once a run has taken longer than 150 ms.
     @Published private(set) var showsRunningStatus = false
     /// Bumped when the action list changes, for Settings.
     @Published private(set) var actionsVersion = 0
+    /// All installed apps sorted for the first-screen grid; rebuilt only when
+    /// the app list or language changes.
+    @Published private(set) var gridApps: [AppEntry] = []
+    /// Bumped on reopen so the grid scroll view starts at the top.
+    @Published private(set) var gridResetID = 0
+    /// Vertical space available below the query bar for the app grid and output pane.
+    @Published var availableBodyHeight: CGFloat = Metrics.outputLimit
 
     let appIndex = AppIndex()
     let store: ActionStore
@@ -36,17 +46,72 @@ final class LauncherController: ObservableObject {
     private var maker: ActionMaker?
     /// App icons by bundle path, drawn once.
     private var appIcons: [String: NSImage] = [:]
+    private let iconLoader = DispatchQueue(label: "jumper.icons", qos: .utility)
 
     init() {
         let configDir = Paths.configDirectory
-        config = JumperConfig.load(from: configDir)
+        let loaded = JumperConfig.load(from: configDir)
+        // `didSet` does not run in init; the language must be right before any text is drawn.
+        AppLanguage.current = loaded.language
+        config = loaded
         store = ActionStore(configDirectory: configDir)
         usage = UsageStore(directory: configDir)
         state = LauncherState(
             search: { [unowned self] q in self.search(q) },
             actions: { [unowned self] in self.store.launcherActions }
         )
-        appIndex.refresh { [weak self] in self?.state.refresh() }
+        appIndex.refresh { [weak self] in self?.appsDidRefresh() }
+    }
+
+    /// Puts the language of `L()` in line with the config, and rebuilds the
+    /// app list when it changed (the names shown follow the language).
+    private func applyLanguage() {
+        guard AppLanguage.current != config.language else { return }
+        AppLanguage.current = config.language
+        rebuildGridApps()
+        state.refresh()
+        appIndex.refresh { [weak self] in self?.appsDidRefresh() }
+    }
+
+    private func appsDidRefresh() {
+        rebuildGridApps()
+        let livePaths = Set(gridApps.map(\.path))
+        appIcons = appIcons.filter { livePaths.contains($0.key) }
+        state.refresh()
+        preloadIcons(for: gridApps)
+    }
+
+    private func rebuildGridApps() {
+        let sorted = AppEntry.sortedForGrid(appIndex.current.apps)
+        if sorted != gridApps { gridApps = sorted }
+    }
+
+    /// Reads uncached app icons off the main thread so opening the grid and
+    /// typing the first letter stay responsive.
+    private func preloadIcons(for apps: [AppEntry]) {
+        let missing = apps.map(\.path).filter { appIcons[$0] == nil }
+        guard !missing.isEmpty else { return }
+        let batchSize = Metrics.gridColumns * Metrics.gridVisibleRows
+        iconLoader.async { [weak self] in
+            var start = 0
+            while start < missing.count {
+                let end = min(start + batchSize, missing.count)
+                let batch = missing[start..<end].map { path -> (String, NSImage) in
+                    let image = NSWorkspace.shared.icon(forFile: path)
+                    image.size = CGSize(width: 64, height: 64)
+                    return (path, image)
+                }
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        for (path, image) in batch where self.appIcons[path] == nil {
+                            self.appIcons[path] = image
+                        }
+                    }
+                }
+                start = end
+            }
+        }
     }
 
     // MARK: - Search
@@ -72,7 +137,7 @@ final class LauncherController: ObservableObject {
     func icon(for app: AppEntry) -> NSImage {
         if let known = appIcons[app.path] { return known }
         let image = NSWorkspace.shared.icon(forFile: app.path)
-        image.size = CGSize(width: 32, height: 32)
+        image.size = CGSize(width: 64, height: 64)
         appIcons[app.path] = image
         return image
     }
@@ -125,6 +190,10 @@ final class LauncherController: ObservableObject {
         send(.enter)
     }
 
+    func openApp(_ app: AppEntry) {
+        perform([.openApp(app), .close])
+    }
+
     func copyOutputLine(_ index: Int) {
         guard let line = state.output?.lines[safe: index] else { return }
         state.selectOutputLine(index)
@@ -137,7 +206,8 @@ final class LauncherController: ObservableObject {
         store.reload()
         config = JumperConfig.load()
         state.prepareForShow()
-        appIndex.refresh { [weak self] in self?.state.refresh() }
+        if state.showsAppGrid { gridResetID += 1 }
+        appIndex.refresh { [weak self] in self?.appsDidRefresh() }
     }
 
     func didHide() {

@@ -12,6 +12,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     private var statusMenu: StatusMenu!
     private var settings: SettingsWindow?
     private var configWatch: AnyCancellable?
+    private var languageWatch: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -38,6 +39,16 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
             .map(\.showMenuBarIcon)
             .removeDuplicates()
             .sink { [weak self] visible in self?.statusMenu?.setVisible(visible) }
+        // Published values arrive before they are stored; wait for the new language to be in place.
+        languageWatch = controller.$config
+            .map(\.language)
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.statusMenu?.relocalize()
+                self?.settings?.relocalize()
+            }
 
         SelfTest.startIfRequested(panel: panel, controller: controller)
     }
@@ -47,6 +58,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showSettings(section: nil)
         return false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if panel?.isVisible == true { panel.rememberPosition() }
     }
 
     func changeShortcut(to title: String) {

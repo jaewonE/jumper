@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Where Jumper keeps its files. `JUMPER_CONFIG_DIR` points it at another
@@ -38,6 +39,58 @@ struct ProviderSettings: Codable, Equatable {
     }
 }
 
+/// Where the launcher window opens on screen.
+enum PanelPlacement: String, Codable, CaseIterable {
+    case topCenter
+    case lastPosition
+}
+
+/// Top-left anchor of the launcher window in AppKit screen coordinates
+/// (left `x` and `top` edge).
+struct PanelPosition: Codable, Equatable {
+    var x: Double
+    var top: Double
+
+    /// Centered horizontally in `visibleFrame`, with the top edge one third
+    /// down from the top of `visibleFrame`.
+    static func topCenter(in visibleFrame: CGRect, panelWidth: CGFloat) -> PanelPosition {
+        PanelPosition(
+            x: Double(visibleFrame.midX - panelWidth / 2),
+            top: Double(visibleFrame.maxY - visibleFrame.height / 3)
+        )
+    }
+
+    /// Whether the query bar at this position sits completely inside one of
+    /// the connected screens' visible frames.
+    func isQueryBarVisible(in visibleFrames: [CGRect], panelWidth: CGFloat, barHeight: CGFloat) -> Bool {
+        guard x.isFinite, top.isFinite else { return false }
+        let bar = CGRect(
+            x: x,
+            y: top - Double(barHeight),
+            width: Double(panelWidth),
+            height: Double(barHeight)
+        )
+        return visibleFrames.contains { $0.contains(bar) }
+    }
+
+    /// Resolves where the launcher should open for the given placement mode.
+    static func resolve(
+        placement: PanelPlacement,
+        saved: PanelPosition?,
+        activeVisibleFrame: CGRect,
+        visibleFrames: [CGRect],
+        panelWidth: CGFloat,
+        barHeight: CGFloat
+    ) -> PanelPosition {
+        if placement == .lastPosition,
+           let saved,
+           saved.isQueryBarVisible(in: visibleFrames, panelWidth: panelWidth, barHeight: barHeight) {
+            return saved
+        }
+        return topCenter(in: activeVisibleFrame, panelWidth: panelWidth)
+    }
+}
+
 /// `config.json`. Missing keys fall back to their defaults, so an older or
 /// hand-edited file still loads.
 struct JumperConfig: Codable, Equatable {
@@ -47,6 +100,7 @@ struct JumperConfig: Codable, Equatable {
     var searchURL: String = JumperConfig.defaultSearchURL
     var autoRunAfterMake: Bool = true
     var showMenuBarIcon: Bool = true
+    var showAppGrid: Bool = true
     /// The Python that Settings → AI ran and saw a version from. Empty
     /// until then; actions fall back to `python3` on PATH.
     var pythonPath: String = ""
@@ -59,12 +113,19 @@ struct JumperConfig: Codable, Equatable {
     var installedDefaults: [String] = []
     /// Whether the provider action suggestion card in Settings → AI was dismissed.
     var aiCardDismissed: Bool = false
+    /// The language of the app's own text. English until chosen.
+    var language: AppLanguage = .english
+    /// Where the launcher opens each time.
+    var panelPlacement: PanelPlacement = .topCenter
+    /// Last closed position of the launcher, remembered in either mode.
+    var lastPanelPosition: PanelPosition?
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case hotkey, searchURL, autoRunAfterMake, showMenuBarIcon, pythonPath
-        case aiProvider, providers, installedDefaults, aiCardDismissed
+        case hotkey, searchURL, autoRunAfterMake, showMenuBarIcon, showAppGrid, pythonPath
+        case aiProvider, providers, installedDefaults, aiCardDismissed, language
+        case panelPlacement, lastPanelPosition
     }
 
     /// Keys of the versions before Settings → AI, read once to carry the
@@ -85,11 +146,15 @@ struct JumperConfig: Codable, Equatable {
         searchURL = value(.searchURL, d.searchURL)
         autoRunAfterMake = value(.autoRunAfterMake, d.autoRunAfterMake)
         showMenuBarIcon = value(.showMenuBarIcon, d.showMenuBarIcon)
+        showAppGrid = value(.showAppGrid, d.showAppGrid)
         pythonPath = value(.pythonPath, d.pythonPath)
         aiProvider = (try? c.decodeIfPresent(AIProvider.self, forKey: .aiProvider)) ?? nil
         providers = value(.providers, d.providers)
         installedDefaults = value(.installedDefaults, d.installedDefaults)
         aiCardDismissed = value(.aiCardDismissed, d.aiCardDismissed)
+        language = value(.language, d.language)
+        panelPlacement = value(.panelPlacement, d.panelPlacement)
+        lastPanelPosition = (try? c.decodeIfPresent(PanelPosition.self, forKey: .lastPanelPosition)) ?? nil
 
         if !c.contains(.aiProvider), let legacy = try? decoder.container(keyedBy: LegacyKeys.self) {
             let model = (try? legacy.decodeIfPresent(String.self, forKey: .claudeModel)) ?? nil
@@ -131,14 +196,29 @@ struct JumperConfig: Codable, Equatable {
             guard let n = v as? NSNumber else { return false }
             return CFGetTypeID(n) == CFBooleanGetTypeID()
         }
+        func isNumber(_ v: Any) -> Bool {
+            guard let n = v as? NSNumber else { return false }
+            return CFGetTypeID(n) != CFBooleanGetTypeID() && n.doubleValue.isFinite
+        }
         for key in ["hotkey", "searchURL", "pythonPath", "claudeModel", "claudeEffort", "claudePath"] {
             if let v = object[key], !(v is String) { return false }
         }
-        for key in ["autoRunAfterMake", "showMenuBarIcon", "aiCardDismissed"] {
+        for key in ["autoRunAfterMake", "showMenuBarIcon", "showAppGrid", "aiCardDismissed"] {
             if let v = object[key], !isBool(v) { return false }
         }
         if let v = object["aiProvider"] {
             guard let s = v as? String, AIProvider(rawValue: s) != nil else { return false }
+        }
+        if let v = object["language"] {
+            guard let s = v as? String, AppLanguage(rawValue: s) != nil else { return false }
+        }
+        if let v = object["panelPlacement"] {
+            guard let s = v as? String, PanelPlacement(rawValue: s) != nil else { return false }
+        }
+        if let v = object["lastPanelPosition"] {
+            guard let dict = v as? [String: Any],
+                  let x = dict["x"], isNumber(x),
+                  let top = dict["top"], isNumber(top) else { return false }
         }
         if let v = object["installedDefaults"], !(v is [String]) { return false }
         if let v = object["providers"] {

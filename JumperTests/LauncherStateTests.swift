@@ -52,6 +52,48 @@ final class LauncherStateTests: XCTestCase {
         XCTAssertTrue(s.showsSettingsHint)
     }
 
+    /// The app grid follows the empty first screen: hidden on spaces,
+    /// composing jamo, pinned actions, runs, `make` and output.
+    func testAppGridVisibilityConditions() {
+        var s = makeState()
+        XCTAssertTrue(s.showsAppGrid)
+        for typed in [" ", "a", "ㄱ", "계"] {
+            s.setQuery(typed)
+            XCTAssertFalse(s.showsAppGrid, "hidden for \(typed)")
+            s.setQuery("")
+            XCTAssertTrue(s.showsAppGrid, "returns after clearing \(typed)")
+        }
+        // Candidates mode
+        s.setQuery("uu")
+        _ = s.handle(.tab)
+        XCTAssertEqual(s.phase, .candidates)
+        XCTAssertFalse(s.showsAppGrid, "candidates")
+        _ = s.handle(.escape)
+        XCTAssertTrue(s.showsAppGrid)
+        // Pinned, running, output
+        s.setQuery("you")
+        _ = s.handle(.tab)
+        XCTAssertEqual(s.phase, .pinned)
+        XCTAssertFalse(s.showsAppGrid, "pinned")
+        _ = s.handle(.enter)
+        XCTAssertEqual(s.phase, .running)
+        XCTAssertFalse(s.showsAppGrid, "running")
+        _ = s.runFinished(youtube, outcome: ActionOutcome(kind: .success, output: "done", errorOutput: ""))
+        XCTAssertEqual(s.phase, .output)
+        XCTAssertFalse(s.showsAppGrid, "output")
+        _ = s.handle(.escape)
+        XCTAssertFalse(s.showsAppGrid, "back to pinned")
+        _ = s.handle(.escape)
+        XCTAssertTrue(s.showsAppGrid, "back to empty search")
+        // Making
+        s.setQuery("make")
+        _ = s.handle(.tab)
+        s.setQuery("hello")
+        _ = s.handle(.enter)
+        XCTAssertEqual(s.phase, .making(.generating))
+        XCTAssertFalse(s.showsAppGrid, "making")
+    }
+
     func testEnterOpensFirstAppAndCloses() {
         var s = makeState()
         s.setQuery("계산ㄱ")

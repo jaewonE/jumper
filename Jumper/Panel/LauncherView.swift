@@ -25,6 +25,9 @@ struct LauncherView: View {
             if !state.results.isEmpty {
                 SeparatorLine()
                 ResultList(controller: controller, state: state)
+            } else if controller.config.showAppGrid && state.showsAppGrid && !controller.gridApps.isEmpty {
+                SeparatorLine()
+                AppGrid(controller: controller)
             }
         case .running:
             // Quick runs are over before this would show (150 ms).
@@ -39,6 +42,7 @@ struct LauncherView: View {
             if let output = state.output {
                 SeparatorLine()
                 OutputPane(output: output, selected: state.outputSelection,
+                           maxHeight: controller.availableBodyHeight,
                            onCopy: { controller.copyOutputLine($0) },
                            onOpenSettings: controller.suggestsAISettings ? { controller.openAISettings() } : nil)
             }
@@ -162,6 +166,73 @@ struct ActionTile: View {
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: size / 4, style: .continuous).fill(tint.opacity(ActionColor.tileAlpha)))
             .accessibilityHidden(true)
+    }
+}
+
+// MARK: - App grid
+
+private struct AppGrid: View {
+    @ObservedObject var controller: LauncherController
+
+    private static let columns = Array(
+        repeating: GridItem(.flexible(), spacing: Metrics.gridColumnGap),
+        count: Metrics.gridColumns
+    )
+
+    var body: some View {
+        let apps = controller.gridApps
+        let totalRows = (apps.count + Metrics.gridColumns - 1) / Metrics.gridColumns
+        let visibleRows = Metrics.fittingGridRows(totalRows: totalRows, availableHeight: controller.availableBodyHeight)
+        let height = Metrics.gridHeight(rows: visibleRows)
+        ScrollView(.vertical, showsIndicators: true) {
+            LazyVGrid(columns: Self.columns, spacing: Metrics.gridRowGap) {
+                ForEach(apps, id: \.path) { app in
+                    AppGridTile(
+                        name: app.displayName,
+                        icon: controller.icon(for: app),
+                        onOpen: { controller.openApp(app) }
+                    )
+                }
+            }
+            .padding(.horizontal, Metrics.gutter)
+        }
+        .id(controller.gridResetID)
+        .contentMargins(.vertical, Metrics.gutter, for: .scrollContent)
+        .clippedToGutter()
+        .frame(height: height)
+    }
+}
+
+private struct AppGridTile: View {
+    let name: String
+    let icon: NSImage
+    let onOpen: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: onOpen) {
+            VStack(spacing: 6) {
+                Image(nsImage: icon)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: Metrics.gridIconSize, height: Metrics.gridIconSize)
+                    .accessibilityHidden(true)
+                Text(name)
+                    .font(.system(size: 12))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .padding(.horizontal, 4)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: Metrics.gridRow)
+            .background(hovered ? RowHighlight() : nil)
+            .contentShape(RoundedRectangle(cornerRadius: Metrics.rowCorner, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovered = $0 }
+        .help(name)
+        .accessibilityLabel(name)
     }
 }
 

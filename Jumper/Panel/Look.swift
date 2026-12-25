@@ -24,11 +24,37 @@ enum Metrics {
     static let resultRow: CGFloat = 48
     static let outputRow: CGFloat = 30
     static let outputLimit: CGFloat = 420
+    static let outputMinLimit: CGFloat = outputRow * 2 + rowGap
+
+    static let gridColumns = 6
+    static let gridVisibleRows = 4
+    static let gridMinVisibleRows = 2
+    static let gridRow: CGFloat = 92
+    static let gridRowGap: CGFloat = 4
+    static let gridColumnGap: CGFloat = 6
+    static let gridIconSize: CGFloat = 52
 
     /// A list of `rows` rows of `rowHeight`, with the gutter above and below.
     static func listHeight(rows: Int, rowHeight: CGFloat) -> CGFloat {
         guard rows > 0 else { return gutter * 2 }
         return gutter * 2 + rowHeight * CGFloat(rows) + rowGap * CGFloat(rows - 1)
+    }
+
+    static func gridHeight(rows: Int) -> CGFloat {
+        guard rows > 0 else { return gutter * 2 }
+        return gutter * 2 + gridRow * CGFloat(rows) + gridRowGap * CGFloat(rows - 1)
+    }
+
+    /// Whole grid rows that fit inside `availableHeight`, keeping at least
+    /// `gridMinVisibleRows` rows when that many exist.
+    static func fittingGridRows(totalRows: Int, availableHeight: CGFloat, maxRows: Int = gridVisibleRows) -> Int {
+        guard totalRows > 0 else { return 0 }
+        let cap = min(totalRows, maxRows)
+        let floor = min(totalRows, gridMinVisibleRows)
+        for rows in stride(from: cap, through: floor, by: -1) {
+            if gridHeight(rows: rows) <= availableHeight { return rows }
+        }
+        return floor
     }
 
     static var resultListLimit: CGFloat { listHeight(rows: visibleRows, rowHeight: resultRow) }

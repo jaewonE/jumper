@@ -11,12 +11,38 @@ import SwiftUI
 struct OutputPane: View {
     let output: OutputContent
     let selected: Int?
+    let maxHeight: CGFloat
     let onCopy: (Int) -> Void
     /// Shown as "Open AI Settings" under an error a setting can fix.
     let onOpenSettings: (() -> Void)?
 
     static let lineCharacterLimit = 10_000
     static let errorCharacterLimit = 6000
+
+    private var innerHeight: CGFloat {
+        max(0, maxHeight - Metrics.gutter * 2)
+    }
+
+    private var hasAnswer: Bool { !(output.answer ?? "").isEmpty }
+    private var hasError: Bool { !(output.error ?? "").isEmpty }
+
+    private var errorLimit: CGFloat {
+        let button = onOpenSettings != nil ? CGFloat(32) : 0
+        if !output.lines.isEmpty {
+            return min(150, max(60, innerHeight / 3 - button))
+        }
+        let answer = hasAnswer ? CGFloat(56) : 0
+        return min(150, max(60, innerHeight - answer - button))
+    }
+
+    private var linesLimit: CGFloat {
+        var budget = innerHeight
+        if hasAnswer { budget -= 56 }
+        if hasError {
+            budget -= errorLimit + 8 + (onOpenSettings != nil ? 32 : 0)
+        }
+        return min(Metrics.outputLimit, max(Metrics.outputMinLimit, budget))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -38,7 +64,7 @@ struct OutputPane: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 20)
                 }
-                .frame(maxHeight: 150)
+                .frame(maxHeight: errorLimit)
                 .fixedSize(horizontal: false, vertical: true)
                 if let onOpenSettings {
                     Button(L("Open AI Settings"), action: onOpenSettings)
@@ -53,8 +79,9 @@ struct OutputPane: View {
     private var lines: some View {
         let all = output.lines
         let count = all.count
+        let limit = linesLimit
         let minHeight = CGFloat(count) * Metrics.outputRow + CGFloat(max(0, count - 1)) * Metrics.rowGap
-        let exceedsLimit = minHeight >= Metrics.outputLimit
+        let exceedsLimit = minHeight >= limit
         return ScrollViewReader { scroller in
             Group {
                 if exceedsLimit {
@@ -67,7 +94,7 @@ struct OutputPane: View {
                             }
                         }
                     }
-                    .frame(height: Metrics.outputLimit)
+                    .frame(height: limit)
                 } else {
                     ScrollView {
                         VStack(spacing: Metrics.rowGap) {
@@ -78,7 +105,7 @@ struct OutputPane: View {
                             }
                         }
                     }
-                    .frame(maxHeight: Metrics.outputLimit)
+                    .frame(maxHeight: limit)
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }

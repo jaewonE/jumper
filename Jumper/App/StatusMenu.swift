@@ -45,6 +45,13 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
     }
 
+    /// Writes the menu again in the current language.
+    func relocalize() {
+        // The shortcut submenu is reused, and a menu can have only one parent.
+        item?.menu?.items.forEach { if $0.submenu === shortcutMenu { $0.submenu = nil } }
+        item?.menu = buildMenu()
+    }
+
     private func buildMenu() -> NSMenu {
         let menu = NSMenu()
         menu.delegate = self

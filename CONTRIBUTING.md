@@ -1,6 +1,6 @@
 # Working on Jumper
 
-Xcode is enough to build and test (see [Build from source](README.md#build-from-source)):
+Xcode is enough to build and test (see [Build from source](AGENT.md#build-from-source)):
 
 ```bash
 xcodebuild -project Jumper.xcodeproj -scheme Jumper -derivedDataPath build test

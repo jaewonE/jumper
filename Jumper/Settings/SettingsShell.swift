@@ -15,6 +15,8 @@ struct SettingsShell: View {
             pageArea
         }
         .frame(width: Self.size.width, height: Self.size.height)
+        // A new language redraws every page; the page itself is kept in `navigation`.
+        .id(controller.config.language)
     }
 
     /// The chosen page, scrolled from the top each time the page changes.
@@ -65,6 +67,18 @@ struct GeneralPage: View {
             PageTitle(text: L("General"), symbol: "gearshape")
             Panel {
                 VStack(spacing: 16) {
+                    LabeledLine(title: L("Language")) {
+                        Picker(L("Language"), selection: Binding(
+                            get: { controller.config.language },
+                            set: { lang in controller.updateConfig { $0.language = lang } }
+                        )) {
+                            ForEach(AppLanguage.allCases, id: \.self) { Text(verbatim: $0.displayName).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    SeparatorLine(indent: 0)
                     LabeledLine(title: L("Hotkey")) {
                         ShortcutMenuButton(current: shortcut) { title in
                             coordinator.changeShortcut(to: title)
@@ -97,6 +111,28 @@ struct GeneralPage: View {
                             .labelsHidden()
                         }
                         Footnote(text: L("Without it, press F3 in the launcher or open Jumper again from Finder to get here."))
+                    }
+                    SeparatorLine(indent: 0)
+                    LabeledLine(title: L("Show all apps before typing")) {
+                        Toggle(L("Show all apps before typing"), isOn: Binding(
+                            get: { controller.config.showAppGrid },
+                            set: { on in controller.updateConfig { $0.showAppGrid = on } }
+                        ))
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                    }
+                    SeparatorLine(indent: 0)
+                    LabeledLine(title: L("Open launcher at")) {
+                        Picker(L("Open launcher at"), selection: Binding(
+                            get: { controller.config.panelPlacement },
+                            set: { placement in controller.updateConfig { $0.panelPlacement = placement } }
+                        )) {
+                            Text(L("Top center")).tag(PanelPlacement.topCenter)
+                            Text(L("Last position")).tag(PanelPlacement.lastPosition)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
                     }
                 }
             }
