@@ -92,4 +92,55 @@ final class ManifestTests: XCTestCase {
         let names = try await Set([a.name, b.name])
         XCTAssertEqual(names, ["now", "now-2"])
     }
+
+    func testEnabledFieldSortingLauncherFilterAndRoundTrip() throws {
+        let tmp = TempDir()
+        tmp.write("actions/zeta/action.json", #"{"name":"zeta","runner":"bash","entry":"main.sh","customKey":"keep"}"#)
+        tmp.write("actions/alpha/action.json", #"{"name":"alpha","runner":"bash","entry":"main.sh","enabled":false,"customKey":"stay"}"#)
+        tmp.write("actions/beta/action.json", #"{"name":"beta","runner":"bash","entry":"main.sh","enabled":"not-a-bool"}"#)
+        tmp.write("actions/delta/action.json", #"{"name":"delta","runner":"bash","entry":"main.sh","enabled":false}"#)
+
+        let store = ActionStore(configDirectory: tmp.url)
+        // Enabled first (name order), disabled last (name order).
+        XCTAssertEqual(store.actions.map(\.name), ["beta", "zeta", "alpha", "delta"])
+        XCTAssertTrue(store.actions[0].isEnabled)
+        XCTAssertNil(store.actions[0].manifest.enabled)
+        XCTAssertTrue(store.actions[1].isEnabled)
+        XCTAssertNil(store.actions[1].manifest.enabled)
+        XCTAssertFalse(store.actions[2].isEnabled)
+        XCTAssertEqual(store.actions[2].manifest.enabled, false)
+        XCTAssertFalse(store.actions[3].isEnabled)
+
+        // Launcher list excludes disabled actions; lookup and uniqueness include them.
+        XCTAssertEqual(store.launcherActions.map(\.name), ["make", "beta", "zeta"])
+        XCTAssertNotNil(store.action(named: "alpha"))
+        XCTAssertTrue(store.isNameTaken("ALPHA"))
+        XCTAssertThrowsError(try store.add(ActionManifest(name: "alpha", runner: .bash, entry: "main.sh"), script: "true"))
+
+        // Disabling writes `"enabled": false` and preserves unknown keys.
+        let zeta = try XCTUnwrap(store.action(named: "zeta"))
+        var mZeta = zeta.manifest
+        mZeta.enabled = false
+        try store.update(zeta, with: mZeta)
+        let zetaObj = try JSONSerialization.jsonObject(
+            with: Data(contentsOf: tmp.url.appendingPathComponent("actions/zeta/action.json"))
+        ) as! [String: Any]
+        XCTAssertEqual(zetaObj["enabled"] as? Bool, false)
+        XCTAssertEqual(zetaObj["customKey"] as? String, "keep")
+        XCTAssertEqual(store.actions.map(\.name), ["beta", "alpha", "delta", "zeta"])
+        XCTAssertEqual(store.launcherActions.map(\.name), ["make", "beta"])
+
+        // Re-enabling sets `enabled = nil` and removes the key from disk while preserving unknown keys.
+        let alpha = try XCTUnwrap(store.action(named: "alpha"))
+        var mAlpha = alpha.manifest
+        mAlpha.enabled = nil
+        try store.update(alpha, with: mAlpha)
+        let alphaObj = try JSONSerialization.jsonObject(
+            with: Data(contentsOf: tmp.url.appendingPathComponent("actions/alpha/action.json"))
+        ) as! [String: Any]
+        XCTAssertNil(alphaObj["enabled"])
+        XCTAssertEqual(alphaObj["customKey"] as? String, "stay")
+        XCTAssertEqual(store.actions.map(\.name), ["alpha", "beta", "delta", "zeta"])
+        XCTAssertEqual(store.launcherActions.map(\.name), ["make", "alpha", "beta"])
+    }
 }

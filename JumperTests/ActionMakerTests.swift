@@ -259,6 +259,156 @@ final class ActionMakerTests: XCTestCase {
         XCTAssertEqual(scratchFolders(), before)
     }
 
+    func testMakeProviderActionForAllProviders() async throws {
+        let scriptBody = "#!/bin/bash\necho answer\n"
+        let responseDraft = draft(
+            name: "ignored-name",
+            language: "bash",
+            script: scriptBody,
+            input: "none",
+            color: "#112233"
+        )
+        let responseJSON = String(data: try JSONSerialization.data(withJSONObject: responseDraft), encoding: .utf8)!
+
+        // 1. Claude (default executable name)
+        do {
+            let localTmp = TempDir()
+            let localStore = ActionStore(configDirectory: localTmp.url)
+            let argsFile = localTmp.url.appendingPathComponent("claude.args").path
+            localTmp.write("resp.json", envelope(responseDraft))
+            let fakeExe = localTmp.write("claude", """
+            #!/bin/bash
+            printf '%s\\n' "$@" > '\(argsFile)'
+            cat '\(localTmp.url.path)/resp.json'
+            """, executable: true).path
+
+            var cfg = JumperConfig()
+            cfg.aiProvider = .claude
+            cfg.setSettings(ProviderSettings(family: "opus", effort: "high", modelID: "opus"), for: .claude)
+
+            let result = try await ActionMaker(store: localStore, config: cfg, executable: fakeExe).makeProviderAction()
+            XCTAssertEqual(result.action.name, "Claude")
+            XCTAssertEqual(result.action.manifest.color, AIProvider.claude.brandColor)
+            XCTAssertEqual(result.action.manifest.input, .required)
+            XCTAssertEqual(result.action.manifest.timeout, 120)
+            XCTAssertEqual(result.action.manifest.origin, "claude")
+            XCTAssertEqual(result.action.manifest.prompt, L("Create an action that asks %@ and shows the answer.", "Claude"))
+            XCTAssertEqual(try String(contentsOf: result.action.entryURL!, encoding: .utf8), scriptBody)
+
+            let args = try String(contentsOfFile: argsFile, encoding: .utf8)
+            XCTAssertTrue(args.contains("--model opus"))
+            XCTAssertTrue(args.contains("--effort high"))
+            XCTAssertTrue(args.contains("claude -p"))
+        }
+
+        // 2. Codex (custom path)
+        do {
+            let localTmp = TempDir()
+            let localStore = ActionStore(configDirectory: localTmp.url)
+            let argsFile = localTmp.url.appendingPathComponent("codex.args").path
+            localTmp.write("resp.json", responseJSON)
+            let fakeExe = localTmp.write("codex", """
+            #!/bin/bash
+            printf '%s\\n' "$@" > '\(argsFile)'
+            while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; esac; shift; done
+            cp '\(localTmp.url.path)/resp.json' "$out"
+            """, executable: true).path
+
+            var cfg = JumperConfig()
+            cfg.aiProvider = .codex
+            cfg.setSettings(
+                ProviderSettings(path: "/custom/bin/codex", family: "sol", effort: "xhigh", modelID: "gpt-6.2-sol"),
+                for: .codex
+            )
+
+            let result = try await ActionMaker(store: localStore, config: cfg, executable: fakeExe,
+                                               families: { throw ModelCatalog.ListError.failed("skip") }).makeProviderAction()
+            XCTAssertEqual(result.action.name, "ChatGPT")
+            XCTAssertEqual(result.action.manifest.color, AIProvider.codex.brandColor)
+            XCTAssertEqual(result.action.manifest.input, .required)
+            XCTAssertEqual(result.action.manifest.timeout, 120)
+            XCTAssertEqual(result.action.manifest.origin, "codex")
+            XCTAssertEqual(result.action.manifest.prompt, L("Create an action that asks %@ and shows the answer.", "ChatGPT"))
+            XCTAssertEqual(try String(contentsOf: result.action.entryURL!, encoding: .utf8), scriptBody)
+
+            let args = try String(contentsOfFile: argsFile, encoding: .utf8)
+            XCTAssertTrue(args.contains("/custom/bin/codex"))
+            XCTAssertTrue(args.contains("gpt-6.2-sol"))
+            XCTAssertTrue(args.contains("model_reasoning_effort=xhigh"))
+        }
+
+        // 3. Gemini (agy)
+        do {
+            let localTmp = TempDir()
+            let localStore = ActionStore(configDirectory: localTmp.url)
+            let argsFile = localTmp.url.appendingPathComponent("agy.args").path
+            let gemEnvelope = String(data: try JSONSerialization.data(withJSONObject: [
+                "status": "SUCCESS", "response": "", "structured_output": responseDraft,
+            ]), encoding: .utf8)!
+            localTmp.write("resp.json", gemEnvelope)
+            let fakeExe = localTmp.write("agy", """
+            #!/bin/bash
+            printf '%s\\n' "$@" > '\(argsFile)'
+            cat '\(localTmp.url.path)/resp.json'
+            """, executable: true).path
+
+            var cfg = JumperConfig()
+            cfg.aiProvider = .gemini
+            cfg.setSettings(
+                ProviderSettings(family: "neon", effort: "high", modelID: "gemini-4-neon-high"),
+                for: .gemini
+            )
+
+            let result = try await ActionMaker(store: localStore, config: cfg, executable: fakeExe,
+                                               families: { throw ModelCatalog.ListError.failed("skip") }).makeProviderAction()
+            XCTAssertEqual(result.action.name, "Gemini")
+            XCTAssertEqual(result.action.manifest.color, AIProvider.gemini.brandColor)
+            XCTAssertEqual(result.action.manifest.input, .required)
+            XCTAssertEqual(result.action.manifest.timeout, 120)
+            XCTAssertEqual(result.action.manifest.origin, "gemini")
+            XCTAssertEqual(result.action.manifest.prompt, L("Create an action that asks %@ and shows the answer.", "Gemini"))
+            XCTAssertEqual(try String(contentsOf: result.action.entryURL!, encoding: .utf8), scriptBody)
+
+            let args = try String(contentsOfFile: argsFile, encoding: .utf8)
+            XCTAssertTrue(args.contains("agy -p"))
+            XCTAssertTrue(args.contains("gemini-4-neon-high"))
+            XCTAssertTrue(args.contains("high"))
+        }
+    }
+
+    func testMakeProviderActionFailsWhenNameExists() async throws {
+        var existing = ActionManifest(name: "claude", runner: .bash, entry: "main.sh")
+        existing.enabled = false
+        try store.add(existing, script: "true")
+        let claude = fakeClaude([envelope(draft())])
+        do {
+            _ = try await maker(claude).makeProviderAction()
+            XCTFail("expected nameTaken")
+        } catch let e as ActionStore.StoreError {
+            if case .nameTaken(let name) = e {
+                XCTAssertEqual(name, "Claude")
+            } else {
+                XCTFail("\(e)")
+            }
+        }
+        XCTAssertEqual(store.actions.count, 1)
+    }
+
+    func testMakeProviderActionCancelledDoesNotRegister() async throws {
+        let slow = tmp.write("slowclaude", "#!/bin/bash\nsleep 30\n", executable: true).path
+        let m = maker(slow)
+        let task = Task { try await m.makeProviderAction() }
+        try await Task.sleep(nanoseconds: 250_000_000)
+        m.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("expected cancelled")
+        } catch {
+            XCTAssertEqual(error as? AIError, .cancelled)
+        }
+        XCTAssertEqual(store.actions.count, 0)
+    }
+
     private func scratchFolders() -> Set<String> {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)) ?? []
         return Set(names.filter { $0.hasPrefix("jumper-ai-") })

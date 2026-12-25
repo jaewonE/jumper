@@ -11,14 +11,14 @@ final class LauncherController: ObservableObject {
     @Published private(set) var busySince: Date?
     /// "Running…" is shown once a run has taken longer than 150 ms.
     @Published private(set) var showsRunningStatus = false
-    /// A transient line in the footer ("Press ⌘⌫ again to delete").
-    @Published private(set) var notice: String?
     /// Bumped when the action list changes, for Settings.
     @Published private(set) var actionsVersion = 0
 
     let appIndex = AppIndex()
     let store: ActionStore
     let usage: UsageStore
+    /// Tracks the provider action suggestion card across Settings tab switches.
+    let providerActionOffer = ProviderActionOffer()
 
     weak var queryField: NSTextField?
     /// Set by the panel.
@@ -34,8 +34,6 @@ final class LauncherController: ObservableObject {
     private var runTask: Task<Void, Never>?
     private var processRunner: ProcessRunner?
     private var maker: ActionMaker?
-    private var deleteArmedFor: String?
-    private var noticeTask: Task<Void, Never>?
     /// App icons by bundle path, drawn once.
     private var appIcons: [String: NSImage] = [:]
 
@@ -46,7 +44,7 @@ final class LauncherController: ObservableObject {
         usage = UsageStore(directory: configDir)
         state = LauncherState(
             search: { [unowned self] q in self.search(q) },
-            actions: { [unowned self] in self.store.allActions }
+            actions: { [unowned self] in self.store.launcherActions }
         )
         appIndex.refresh { [weak self] in self?.state.refresh() }
     }
@@ -62,7 +60,7 @@ final class LauncherController: ObservableObject {
                 usage: system.merged(with: usage.stats(for: app.usageKey))
             )
         }
-        candidates += store.allActions.map { a in
+        candidates += store.launcherActions.map { a in
             SearchCandidate(item: .action(a), names: [a.name], usage: usage.stats(for: UsageStore.actionKey(a.name)))
         }
         var results = SearchRanker.rank(query, candidates).map(\.item)
@@ -117,7 +115,6 @@ final class LauncherController: ObservableObject {
     }
 
     func send(_ key: LauncherKey) {
-        if key != .deleteAction { deleteArmedFor = nil }
         perform(state.handle(key))
     }
 
@@ -145,8 +142,6 @@ final class LauncherController: ObservableObject {
 
     func didHide() {
         state.didHide()
-        notice = nil
-        deleteArmedFor = nil
     }
 
     var keepsWindowOpen: Bool { state.keepsWindowOpen }
@@ -175,10 +170,6 @@ final class LauncherController: ObservableObject {
                 let pb = NSPasteboard.general
                 pb.clearContents()
                 pb.setString(text, forType: .string)
-            case .openCode(let action):
-                openCode(action)
-            case .deleteAction(let action):
-                armOrDelete(action)
             }
         }
     }
@@ -240,37 +231,6 @@ final class LauncherController: ObservableObject {
         }
     }
 
-    private func openCode(_ action: Action) {
-        guard let url = action.entryURL else { return }
-        // Never "open" the script itself: Launch Services may run it.
-        let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText)
-            ?? URL(fileURLWithPath: "/System/Applications/TextEdit.app")
-        closePanel()
-        NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
-    }
-
-    private func armOrDelete(_ action: Action) {
-        if deleteArmedFor == action.id {
-            deleteArmedFor = nil
-            try? store.delete(action)
-            actionsVersion += 1
-            state.actionRemoved(action)
-            show(notice: L("Deleted “%@”.", action.name))
-        } else {
-            deleteArmedFor = action.id
-            show(notice: L("Press ⌘⌫ again to delete “%@”.", action.name))
-        }
-    }
-
-    private func show(notice text: String) {
-        notice = text
-        noticeTask?.cancel()
-        noticeTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            if !Task.isCancelled { self?.notice = nil; self?.deleteArmedFor = nil }
-        }
-    }
-
     // MARK: - Settings
 
     /// Puts `youtube` in on the first run (DefaultActions).
@@ -295,6 +255,9 @@ final class LauncherController: ObservableObject {
 
     /// Takes a config that was already written (Settings → AI).
     func replaceConfig(_ c: JumperConfig) {
+        if c.aiProvider != config.aiProvider {
+            providerActionOffer.cancel()
+        }
         config = c
     }
 
@@ -310,13 +273,90 @@ final class LauncherController: ObservableObject {
         store.reload()
         actionsVersion += 1
         if let pinned = state.pinned, !pinned.isMake {
-            if let updated = store.actions.first(where: { $0.id == pinned.id }) {
+            if let updated = store.actions.first(where: { $0.id == pinned.id }), updated.isEnabled {
                 state.actionUpdated(updated)
             } else {
                 state.actionRemoved(pinned)
             }
         }
+        if case .added(let p, _) = providerActionOffer.status, !store.isNameTaken(p.displayName) {
+            providerActionOffer.clearAdded()
+        }
         state.refresh()
+    }
+}
+
+/// Manages generating the suggested AI provider action from Settings → AI.
+/// Owned by LauncherController so work continues across tab switches and
+/// window closes; cancellation invalidates any in-flight result.
+@MainActor
+final class ProviderActionOffer: ObservableObject {
+    enum Status: Equatable {
+        case idle
+        case making(AIProvider, ActionMaker.Stage)
+        case added(AIProvider, String)
+        case failed(AIProvider, String)
+    }
+
+    @Published private(set) var status: Status = .idle
+
+    private var maker: ActionMaker?
+    private var task: Task<Void, Never>?
+    private var generation = 0
+
+    var isBusy: Bool {
+        if case .making = status { return true }
+        return false
+    }
+
+    func start(controller: LauncherController) {
+        guard !isBusy, let provider = controller.config.aiProvider else { return }
+        generation += 1
+        let token = generation
+        let maker = ActionMaker(store: controller.store, config: controller.config)
+        self.maker = maker
+        status = .making(provider, .generating)
+        task = Task { [weak self, weak controller] in
+            do {
+                let result = try await maker.makeProviderAction { stage in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.generation == token, self.isBusy else { return }
+                        self.status = .making(provider, stage)
+                    }
+                }
+                guard let self, self.generation == token else { return }
+                self.maker = nil
+                self.task = nil
+                controller?.rememberModel(result.modelID)
+                controller?.actionsChanged()
+                self.status = .added(provider, result.action.name)
+            } catch {
+                guard let self, self.generation == token else { return }
+                self.maker = nil
+                self.task = nil
+                if (error as? AIError) == .cancelled {
+                    self.status = .idle
+                } else {
+                    let message = (error as? AIError)?.message ?? error.localizedDescription
+                    self.status = .failed(provider, message)
+                }
+            }
+        }
+    }
+
+    func cancel() {
+        generation += 1
+        let currentMaker = maker
+        let currentTask = task
+        maker = nil
+        task = nil
+        status = .idle
+        currentMaker?.cancel()
+        currentTask?.cancel()
+    }
+
+    func clearAdded() {
+        if case .added = status { status = .idle }
     }
 }
 

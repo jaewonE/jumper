@@ -19,12 +19,14 @@ struct ActionManifest: Codable, Equatable {
     /// `claude`, `codex`, `gemini`, `file`, `jumper` (a default action).
     var origin: String?
     var prompt: String?
+    /// nil (missing) or true means enabled; false hides it from the launcher.
+    var enabled: Bool?
 
     static let defaultTimeout = 30
 
     /// The keys this version knows. Others in a file are kept on save.
     static let knownKeys: Set<String> = [
-        "schema", "name", "description", "icon", "color", "input", "runner", "entry", "timeout", "origin", "prompt",
+        "schema", "name", "description", "icon", "color", "input", "runner", "entry", "timeout", "origin", "prompt", "enabled",
     ]
 }
 
@@ -45,6 +47,7 @@ extension ActionManifest {
         timeout = (try? c.decodeIfPresent(Int.self, forKey: .timeout)) ?? nil
         origin = (try? c.decodeIfPresent(String.self, forKey: .origin)) ?? nil
         prompt = (try? c.decodeIfPresent(String.self, forKey: .prompt)) ?? nil
+        enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? nil
     }
 
     /// Why `data` is not a usable manifest, in words for Settings.
@@ -83,6 +86,7 @@ struct Action: Equatable, Hashable {
 
     var name: String { manifest.name }
     var isMake: Bool { directory == nil && id == Action.makeName }
+    var isEnabled: Bool { manifest.enabled != false }
 
     static let make = Action(
         id: makeName,
@@ -148,8 +152,8 @@ final class ActionStore {
         reload()
     }
 
-    /// `make` first, then the registered actions by name.
-    var allActions: [Action] { [Action.make] + actions }
+    /// `make` first, then the enabled registered actions by name.
+    var launcherActions: [Action] { [Action.make] + actions.filter(\.isEnabled) }
 
     func reload() {
         lock.lock(); defer { lock.unlock() }
@@ -185,12 +189,16 @@ final class ActionStore {
                 loaded.append(Action(id: folder.lastPathComponent, manifest: manifest, directory: folder))
             }
         }
-        _actions = loaded.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        _actions = loaded.sorted { a, b in
+            if a.isEnabled != b.isEnabled { return a.isEnabled }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
         _problems = problems
     }
 
     func action(named name: String) -> Action? {
-        allActions.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        if name.caseInsensitiveCompare(Action.makeName) == .orderedSame { return Action.make }
+        return actions.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
     func isNameTaken(_ name: String, except id: String? = nil) -> Bool {

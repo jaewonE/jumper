@@ -23,6 +23,7 @@ enum Metrics {
     static let visibleRows = 7
     static let resultRow: CGFloat = 48
     static let outputRow: CGFloat = 30
+    static let outputLimit: CGFloat = 420
 
     /// A list of `rows` rows of `rowHeight`, with the gutter above and below.
     static func listHeight(rows: Int, rowHeight: CGFloat) -> CGFloat {
@@ -108,6 +109,12 @@ enum Tint {
             let c = ActionColor.forDisplay(rgb, dark: dark)
             return NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1)
         })
+    }
+
+    /// Parses a `#RRGGBB` string into a SwiftUI Color.
+    static func color(hex: String) -> Color {
+        guard let rgb = ActionColor.parse(hex) else { return .accentColor }
+        return Color(nsColor: NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1))
     }
 }
 

@@ -15,6 +15,9 @@ struct AIPage: View {
             pythonStep
             providerStep
             modelStep
+            if let saved = controller.config.aiProvider, !controller.config.aiCardDismissed {
+                ProviderActionCard(provider: saved, controller: controller, offer: controller.providerActionOffer)
+            }
             Panel {
                 VStack(spacing: 6) {
                     LabeledLine(title: L("Run actions right after make")) {
@@ -395,7 +398,7 @@ final class AIPageModel: ObservableObject {
         checking = true
         checkMessage = nil
         checkTask = Task { [weak self] in
-            let result = await AISetup.connect(choice, into: controller.config) {
+            let result = await AISetup.connect(choice, into: { @MainActor in controller.config }) {
                 try await ConnectionCheck.run(client)
             }
             guard let self else { return }
@@ -415,5 +418,116 @@ final class AIPageModel: ObservableObject {
 
     func cancelCheck() {
         checkClient?.cancel()
+    }
+}
+
+/// Suggests creating an action that asks the saved AI provider directly.
+private struct ProviderActionCard: View {
+    let provider: AIProvider
+    @ObservedObject var controller: LauncherController
+    @ObservedObject var offer: ProviderActionOffer
+    @Environment(\.colorScheme) private var scheme
+
+    private var alreadyExists: Bool {
+        _ = controller.actionsVersion
+        return controller.store.isNameTaken(provider.displayName)
+    }
+
+    private var isBusyForThis: Bool {
+        if case .making(let p, _) = offer.status, p == provider { return true }
+        return false
+    }
+
+    var body: some View {
+        let brand = Tint.color(hex: provider.brandColor)
+        let buttonFill = Tint.color(hex: provider.brandButtonColor)
+        let shape = RoundedRectangle(cornerRadius: Metrics.boxCorner, style: .continuous)
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Button {
+                    offer.cancel()
+                    controller.updateConfig { $0.aiCardDismissed = true }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("Close"))
+                .help(L("Close"))
+
+                Image(systemName: "sparkles")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(brand)
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L("Add a “%@” action?", provider.displayName))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(L("%@ writes an action that sends your question to %@ and shows the answer.",
+                           provider.toolName, provider.displayName))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                if !isBusyForThis {
+                    if alreadyExists {
+                        Button(L("Added")) {}
+                            .buttonStyle(BrandActionButtonStyle(fill: nil))
+                            .disabled(true)
+                    } else {
+                        Button(L("Add")) { offer.start(controller: controller) }
+                            .buttonStyle(BrandActionButtonStyle(fill: buttonFill))
+                    }
+                }
+            }
+
+            switch offer.status {
+            case .making(let p, let stage) where p == provider:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(stage.label).font(.system(size: 12)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("Cancel")) { offer.cancel() }
+                }
+                .padding(.leading, 32)
+            case .added(let p, let name) where p == provider:
+                Footnote(text: L("Added “%@”.", name))
+                    .padding(.leading, 32)
+            case .failed(let p, let message) where p == provider:
+                Footnote(text: message, color: Tint.settingsError)
+                    .padding(.leading, 32)
+            default:
+                EmptyView()
+            }
+        }
+        .padding(14)
+        .background(shape.fill(brand.opacity(scheme == .dark ? 0.24 : 0.16)))
+        .overlay(shape.strokeBorder(brand.opacity(0.45), lineWidth: 1))
+    }
+}
+
+private struct BrandActionButtonStyle: ButtonStyle {
+    let fill: Color?
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        configuration.label
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(fill == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(
+                shape.fill(fill.map { $0.opacity(configuration.isPressed ? 0.8 : 1) } ?? Color.primary.opacity(0.08))
+            )
+            .contentShape(shape)
     }
 }

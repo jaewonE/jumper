@@ -27,7 +27,7 @@ struct OutputContent: Equatable {
 /// Backspace only arrives here when the field is already empty.
 enum LauncherKey: Equatable {
     case enter, commandEnter, tab, up, down, backspaceOnEmpty, escape
-    case copyAll, openCode, deleteAction
+    case copyAll
 }
 
 /// Things the state asks the app to do.
@@ -39,8 +39,6 @@ enum LauncherEffect: Equatable {
     case cancel
     case close
     case copy(String)
-    case openCode(Action)
-    case deleteAction(Action)
 }
 
 /// The launcher's screens and key table (DESIGN 4), with no UI in it.
@@ -169,7 +167,7 @@ struct LauncherState {
             if query.isEmpty { return [.close] }
             setQuery("")
             return []
-        case .backspaceOnEmpty, .copyAll, .openCode, .deleteAction:
+        case .backspaceOnEmpty, .copyAll:
             return []
         }
     }
@@ -268,10 +266,6 @@ struct LauncherState {
         case .escape:
             unpin(restoringName: false)
             return []
-        case .openCode:
-            return action.isMake ? [] : [.openCode(action)]
-        case .deleteAction:
-            return action.isMake ? [] : [.deleteAction(action)]
         default:
             return []
         }
@@ -334,10 +328,6 @@ struct LauncherState {
         case .backspaceOnEmpty:
             clearOutput()
             return []
-        case .openCode:
-            return action.isMake ? [] : [.openCode(action)]
-        case .deleteAction:
-            return action.isMake ? [] : [.deleteAction(action)]
         case .tab, .commandEnter:
             return []
         }

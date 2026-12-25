@@ -153,10 +153,12 @@ final class DefaultActionsTests: XCTestCase {
         var installed = DefaultActions.installMissing(into: store, installed: [])
         XCTAssertEqual(installed, ["youtube"])
         let yt = try XCTUnwrap(store.action(named: "youtube"))
-        XCTAssertEqual(yt.manifest.runner, .bash)
+        XCTAssertEqual(yt.manifest.runner, .python)
+        XCTAssertEqual(yt.manifest.entry, "main.py")
         XCTAssertEqual(yt.manifest.input, .optional)
-        XCTAssertEqual(yt.manifest.icon, "play.rectangle")
+        XCTAssertEqual(yt.manifest.icon, "play.rectangle.fill")
         XCTAssertEqual(yt.manifest.color, "#FF0000")
+        XCTAssertEqual(yt.manifest.origin, "jumper")
         XCTAssertEqual(yt.id, "youtube")
 
         try store.delete(yt)
@@ -182,6 +184,7 @@ final class DefaultActionsTests: XCTestCase {
 
     /// The script, with `open` replaced by a fake that records the address.
     func testYouTubeAddresses() async throws {
+        guard PythonProbe.autodetect() != nil else { throw XCTSkip("no python3") }
         let tmp = TempDir()
         let store = ActionStore(configDirectory: tmp.url)
         _ = DefaultActions.installMissing(into: store, installed: [])
@@ -199,17 +202,26 @@ final class DefaultActionsTests: XCTestCase {
             return try String(contentsOfFile: log, encoding: .utf8).trimmingCharacters(in: .newlines)
         }
 
+        func decodedQuery(from urlString: String) -> String? {
+            let prefix = "https://www.youtube.com/results?search_query="
+            guard urlString.hasPrefix(prefix) else { return nil }
+            return String(urlString.dropFirst(prefix.count))
+                .replacingOccurrences(of: "+", with: "%20")
+                .removingPercentEncoding
+        }
+
         let home = try await address(for: nil)
         XCTAssertEqual(home, "https://www.youtube.com/")
+        let blank = try await address(for: "   ")
+        XCTAssertEqual(blank, "https://www.youtube.com/")
         let lofi = try await address(for: "lofi")
-        XCTAssertEqual(lofi, "https://www.youtube.com/results?search_query=%6c%6f%66%69")
+        XCTAssertEqual(lofi, "https://www.youtube.com/results?search_query=lofi")
         let korean = try await address(for: "로파이 & 재즈 100%")
-        let decoded = URLComponents(string: korean)?.queryItems?.first { $0.name == "search_query" }?.value
-        XCTAssertEqual(decoded, "로파이 & 재즈 100%")
+        XCTAssertEqual(decodedQuery(from: korean), "로파이 & 재즈 100%")
         XCTAssertFalse(korean.contains(" "))
         let hostile = "\"quote\" 'single' $(touch \(marker)) `touch \(marker)` 🎧"
         let tricky = try await address(for: hostile)
-        XCTAssertEqual(URLComponents(string: tricky)?.queryItems?.first?.value, hostile)
+        XCTAssertEqual(decodedQuery(from: tricky), hostile)
         XCTAssertFalse(FileManager.default.fileExists(atPath: marker))
     }
 }

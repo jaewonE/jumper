@@ -18,6 +18,8 @@
   <img src="docs/demo.gif" width="680" alt="make creates a YouTube action from a description, then the action searches YouTube for Never Gonna Give You Up">
 </p>
 
+Spotlight on the Mac is heavy, and when its cache goes wrong it can fail to find even the apps you have installed. Jumper is the answer to that: a launcher written only in Swift that finds apps and runs the actions you want, light and fast.
+
 Jumper opens with a hotkey and does three things:
 
 1. **Open apps** by their English or Korean name. Hangul is matched jamo by jamo, so `계산기` stays in the results at every keystroke (`ㄱ`, `계`, `곗`, `계사`, …).
@@ -49,7 +51,7 @@ Jumper does not need Accessibility or Input Monitoring permission. An action's s
 
 - Results: exact name, then prefix / initials (`vsc`) / contained, then scattered letters (`cat` → ChatGPT), then "Search the web". Within a group, the apps you used on the most days in the last 90 days come first (macOS's own launch records plus Jumper's).
 - <kbd>Enter</kbd> searches the web only when no app or action matches at all; <kbd>⌘</kbd> <kbd>Enter</kbd> searches the web straight away.
-- Output: click a line to copy it; <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>C</kbd> copies all. <kbd>⌘</kbd> <kbd>E</kbd> opens the action's code, <kbd>⌘</kbd> <kbd>⌫</kbd> twice deletes it.
+- Output: click a line to copy it; <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>C</kbd> copies all. Long lines wrap so the whole line stays visible.
 
 ### Settings and the menu bar
 
@@ -72,7 +74,7 @@ Each action is a folder in `~/.config/jumper/actions/`:
   actions/
     youtube/
       action.json
-      main.sh
+      main.py
 ```
 
 ```json
@@ -80,11 +82,11 @@ Each action is a folder in `~/.config/jumper/actions/`:
   "schema": 1,
   "name": "youtube",
   "description": "Open YouTube, or search it",
-  "icon": "play.rectangle",
+  "icon": "play.rectangle.fill",
   "color": "#FF0000",
   "input": "optional",
-  "runner": "bash",
-  "entry": "main.sh",
+  "runner": "python",
+  "entry": "main.py",
   "timeout": 30
 }
 ```
@@ -103,16 +105,17 @@ Only `name`, `runner` and `entry` are required; `{"name": "hi", "runner": "bash"
 | `description` | no | – | Shown under the name. |
 | `icon` | no | – | An SF Symbols name. |
 | `color` | no | accent colour | The icon colour, `#RRGGBB`. Very light or dark colours are drawn a little darker or lighter so the icon stays visible; the file keeps what you chose. |
+| `enabled` | no | `true` | Set to `false` to hide the action from the launcher without deleting it. |
 | `schema` | no | `1` | Format version. |
 | `origin`, `prompt` | no | – | Written by Jumper: where the action came from, and the `make` prompt. |
 
-A missing or malformed optional field takes its default. Keys Jumper does not know are kept when Settings saves the file. Icon and colour can also be picked in Settings → Actions: click the icon for a colour wheel, brightness, suggested colours and HEX, or a searchable SF Symbols grid (English names and terms, and common Korean words such as 영상, 음악, 폴더). Folders that cannot be loaded, or whose name another folder already uses, are listed with the reason in Settings → Actions.
+A missing or malformed optional field takes its default. Keys Jumper does not know are kept when Settings saves the file. Icon and colour can also be picked in Settings → Actions: click the icon for a colour wheel, brightness, suggested colours and HEX, or a searchable SF Symbols grid (English names and terms, and common Korean words such as 영상, 음악, 폴더). Each action can also be turned on or off with its checkbox in Settings → Actions. Folders that cannot be loaded, or whose name another folder already uses, are listed with the reason in Settings → Actions.
 
 How a script runs:
 
 - The whole input is passed as **one argument** (`$1`, `sys.argv[1]`), line breaks included (pasted line breaks show as ⏎ in the field); empty input means no argument. Nothing is assembled into a shell string, so quotes and `;` are safe.
 - `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin` are added to `PATH`. The working directory is the script's folder.
-- Output keeps the window open and shows one line per row. A clean exit with no output closes the window. A failure shows stderr.
+- Output keeps the window open and shows one line per row, wrapping long lines so nothing is cut off. A clean exit with no output closes the window. A failure shows stderr.
 - The limit is 30 seconds (per action) and 1 MB of output. Past it, or on <kbd>Esc</kbd>, the script and everything it started are stopped.
 
 ### `make`
@@ -124,6 +127,8 @@ Settings → AI goes top to bottom:
 1. **Python**: found automatically or chosen by hand; it must run and print its version before the next step opens. (`/usr/bin/python3` is only run if the command line tools are installed, so the macOS install dialog never pops up.)
 2. **Provider**: one of Claude (`claude`), ChatGPT (`codex`) or Gemini (`agy`). A tool that is not installed cannot be chosen; its path can be set by hand.
 3. **Model**: a model line without its version (Sonnet, Sol, Neon, …) and a reasoning level. **Check connection** sends one short request; the choice is saved only if it succeeds, otherwise the previous one stays.
+
+Once a provider is saved, a suggestion card appears below it to create an action that asks that provider directly and shows the answer.
 
 `make` then calls the newest model of that line (Claude Code resolves its aliases itself; for codex and agy Jumper reads `codex debug models` / `agy models`). If the list cannot be read, the last model that worked is used. Jumper never switches to another model on its own; a missing tool, a login problem, a usage limit, an unusable model and a timeout each get their own message and an **Open AI Settings** button. Nothing is called while you only search, and no list is read until you choose in Settings → AI. Each tool uses your own account and plan. Everything else works without any of them.
 
@@ -139,7 +144,7 @@ agy -p "<rules + text>" --model <id> --output-format json --json-schema '<schema
 
 No option that approves permissions automatically is used. What these flags do **not** prevent: codex and agy still run as agents in a sandbox and may **read** files your user can read (codex's sandbox is read-only, agy's limits its terminal); agy's own settings, plugins and MCP servers are not turned off, since it has no flag for that; codex may still read its global instructions file; all three use their logged-in account and send your text to their service.
 
-> **Warning: a new action runs before you read it.** It runs with your user's rights. If you ask for "an action that empties Downloads", Downloads is emptied right away. The rules given to the AI forbid deleting files, sending data elsewhere and admin rights unless you asked for them, but that is not a guarantee. Turn off **Run actions right after make** in Settings → AI to read the code first (<kbd>⌘</kbd> <kbd>E</kbd>).
+> **Warning: a new action runs before you read it.** It runs with your user's rights. If you ask for "an action that empties Downloads", Downloads is emptied right away. The rules given to the AI forbid deleting files, sending data elsewhere and admin rights unless you asked for them, but that is not a guarantee. Turn off **Run actions right after make** in Settings → AI to read the code first (Settings → Actions → Open code).
 
 ## Build from source
 

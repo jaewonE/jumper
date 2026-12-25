@@ -251,8 +251,6 @@ final class LauncherStateTests: XCTestCase {
         XCTAssertEqual(done, [])
         XCTAssertEqual(s.output, OutputContent(answer: "만들었습니다.", lines: ["8f14"], error: nil))
         XCTAssertTrue(s.keepsWindowOpen)
-        XCTAssertEqual(s.handle(.openCode), [.openCode(uuid4)])
-        XCTAssertEqual(s.handle(.deleteAction), [.deleteAction(uuid4)])
     }
 
     func testMakeWithSilentActionStillShowsAnswer() {

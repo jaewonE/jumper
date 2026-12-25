@@ -134,7 +134,7 @@ final class ActionMaker {
         lock.lock(); client = c; lock.unlock()
     }
 
-    private var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
+    private var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled || Task.isCancelled }
 
     /// Finds the provider, its executable and the newest ID of the chosen
     /// family. Errors say which of these failed.
@@ -165,9 +165,39 @@ final class ActionMaker {
     func make(prompt: String, stage: @escaping (Stage) -> Void = { _ in }) async throws -> Result {
         stage(.generating)
         let client = try await prepareClient()
+        return try await produce(with: client, prompt: prompt, stage: stage) { draft in
+            try self.register(draft, prompt: prompt, provider: client.provider)
+        }
+    }
+
+    /// Generates an action that asks the saved AI provider a question and
+    /// prints its answer, fixing the name, colour, input mode and timeout.
+    func makeProviderAction(stage: @escaping (Stage) -> Void = { _ in }) async throws -> Result {
+        stage(.generating)
+        let client = try await prepareClient()
+        if store.isNameTaken(client.provider.displayName) {
+            throw ActionStore.StoreError.nameTaken(client.provider.displayName)
+        }
+        let settings = config.settings(for: client.provider)
+        let prompt = Self.providerActionPrompt(
+            provider: client.provider,
+            executable: Self.commandExecutable(for: client.provider, customPath: settings.path),
+            modelID: client.modelID,
+            effort: settings.effort
+        )
+        let savedPrompt = L("Create an action that asks %@ and shows the answer.", client.provider.displayName)
+        return try await produce(with: client, prompt: prompt, stage: stage) { draft in
+            try self.registerProviderAction(draft, prompt: savedPrompt, provider: client.provider)
+        }
+    }
+
+    private func produce(with client: AIClient, prompt: String, stage: @escaping (Stage) -> Void,
+                         register: (Draft) throws -> Action) async throws -> Result {
         var draft = try await generate(client, prompt: prompt)
+        if isCancelled { throw AIError.cancelled }
         stage(.checking)
         if let problem = await syntaxProblem(in: draft) {
+            if isCancelled { throw AIError.cancelled }
             stage(.retrying)
             let retry = prompt + "\n\n" + """
             Your previous script failed the syntax check (\(draft.language == .bash ? "bash -n" : "Python ast.parse")):
@@ -177,11 +207,13 @@ final class ActionMaker {
             Fix it.
             """
             draft = try await generate(client, prompt: retry)
+            if isCancelled { throw AIError.cancelled }
             stage(.checking)
             if let again = await syntaxProblem(in: draft) { throw AIError.syntax(again) }
         }
+        if isCancelled { throw AIError.cancelled }
         stage(.registering)
-        let action = try register(draft, prompt: prompt, provider: client.provider)
+        let action = try register(draft)
         return Result(action: action, finalAnswer: draft.finalAnswer, modelID: client.modelID)
     }
 
@@ -199,6 +231,55 @@ final class ActionMaker {
             prompt: prompt
         )
         return try store.addUnique(manifest, script: draft.script, maxLength: Self.nameMaxLength)
+    }
+
+    private func registerProviderAction(_ draft: Draft, prompt: String, provider: AIProvider) throws -> Action {
+        let manifest = ActionManifest(
+            name: provider.displayName,
+            description: draft.description,
+            icon: draft.icon.isEmpty ? nil : draft.icon,
+            color: provider.brandColor,
+            input: .required,
+            runner: draft.language == .bash ? .bash : .python,
+            entry: draft.language == .bash ? "main.sh" : "main.py",
+            timeout: 120,
+            origin: provider.rawValue,
+            prompt: prompt
+        )
+        return try store.add(manifest, script: draft.script)
+    }
+
+    static func commandExecutable(for provider: AIProvider, customPath: String) -> String {
+        let trimmed = customPath.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? provider.executableName : (trimmed as NSString).expandingTildeInPath
+    }
+
+    static func providerActionPrompt(provider: AIProvider, executable: String, modelID: String, effort: String) -> String {
+        let quotedExe = executable.contains(" ") ? "\"\(executable)\"" : executable
+        let command: String
+        switch provider {
+        case .claude:
+            command = "\(quotedExe) -p --model \(modelID) --effort \(effort) --safe-mode --tools \"\" --no-session-persistence -- \"$1\" </dev/null"
+        case .codex:
+            command = "\(quotedExe) exec --skip-git-repo-check --ephemeral --ignore-user-config --ignore-rules --no-subagents -s read-only -m \(modelID) -c model_reasoning_effort=\(effort) -- \"$1\" </dev/null"
+        case .gemini:
+            command = "\(quotedExe) -p \"$1\" --model \(modelID) --sandbox --disable-slash-commands </dev/null"
+        }
+        return """
+        Write an action that sends the user's question to \(provider.displayName) (\(provider.toolName)) and prints the answer.
+        The user explicitly requested sending their question to \(provider.displayName) through this CLI.
+
+        Requirements:
+        - The question arrives as a single argument ($1 in bash, sys.argv[1] in Python).
+        - If no question is given or it is blank, print one short guidance line and exit without calling the CLI.
+        - Print only the answer to stdout. Do not merge stderr into stdout (no 2>&1).
+        - Return the CLI's exit code as is.
+        - Never assemble the question into a shell string (pass it directly as an argument).
+        - Use this invocation format (with executable \(executable)):
+          \(command)
+        - Do not add any flag that auto-approves permissions.
+        - \(L("Write description and final_answer in English."))
+        """
     }
 
     /// Letters, digits and `-` only, at most 24 characters, as the schema

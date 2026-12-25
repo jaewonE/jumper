@@ -57,12 +57,14 @@ struct JumperConfig: Codable, Equatable {
     /// Built-in actions already put in `actions/` once. One the user
     /// deleted is not put back.
     var installedDefaults: [String] = []
+    /// Whether the provider action suggestion card in Settings → AI was dismissed.
+    var aiCardDismissed: Bool = false
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
         case hotkey, searchURL, autoRunAfterMake, showMenuBarIcon, pythonPath
-        case aiProvider, providers, installedDefaults
+        case aiProvider, providers, installedDefaults, aiCardDismissed
     }
 
     /// Keys of the versions before Settings → AI, read once to carry the
@@ -87,6 +89,7 @@ struct JumperConfig: Codable, Equatable {
         aiProvider = (try? c.decodeIfPresent(AIProvider.self, forKey: .aiProvider)) ?? nil
         providers = value(.providers, d.providers)
         installedDefaults = value(.installedDefaults, d.installedDefaults)
+        aiCardDismissed = value(.aiCardDismissed, d.aiCardDismissed)
 
         if !c.contains(.aiProvider), let legacy = try? decoder.container(keyedBy: LegacyKeys.self) {
             let model = (try? legacy.decodeIfPresent(String.self, forKey: .claudeModel)) ?? nil
@@ -131,7 +134,7 @@ struct JumperConfig: Codable, Equatable {
         for key in ["hotkey", "searchURL", "pythonPath", "claudeModel", "claudeEffort", "claudePath"] {
             if let v = object[key], !(v is String) { return false }
         }
-        for key in ["autoRunAfterMake", "showMenuBarIcon"] {
+        for key in ["autoRunAfterMake", "showMenuBarIcon", "aiCardDismissed"] {
             if let v = object[key], !isBool(v) { return false }
         }
         if let v = object["aiProvider"] {

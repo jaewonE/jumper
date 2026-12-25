@@ -158,7 +158,7 @@ final class ActionStoreTests: XCTestCase {
         XCTAssertThrowsError(try store.add(ActionManifest(name: "MAKE", runner: .bash, entry: "main.sh"), script: "true"))
         XCTAssertEqual(store.uniqueName("youtube"), "youtube-2")
         XCTAssertEqual(store.uniqueName("make"), "make-2")
-        XCTAssertEqual(store.allActions.map(\.name), ["make", "YouTube"])
+        XCTAssertEqual(store.launcherActions.map(\.name), ["make", "YouTube"])
 
         let reloaded = ActionStore(configDirectory: tmp.url)
         XCTAssertEqual(reloaded.actions.first?.manifest.runner, .bash)

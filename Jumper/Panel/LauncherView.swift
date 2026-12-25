@@ -298,9 +298,7 @@ private struct HintFooter: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if let notice = controller.notice {
-                Text(notice).hintText()
-            } else if state.copied {
+            if state.copied {
                 Label(L("Copied"), systemImage: "checkmark").hintText(weight: .medium)
             }
             Spacer(minLength: 0)
@@ -339,10 +337,10 @@ private struct HintFooter: View {
             }
             return list
         case .pinned:
-            var list = [Hint(keys: ["↵"], label: pinnedIsMake ? L("make") : L("run"))]
-            if !pinnedIsMake { list.append(Hint(keys: ["⌘", "E"], label: L("code"))) }
-            list.append(Hint(keys: ["esc"], label: L("back")))
-            return list
+            return [
+                Hint(keys: ["↵"], label: pinnedIsMake ? L("make") : L("run")),
+                Hint(keys: ["esc"], label: L("back")),
+            ]
         case .running, .making:
             return [Hint(keys: ["esc"], label: L("cancel"))]
         case .output:
@@ -350,10 +348,6 @@ private struct HintFooter: View {
             var list: [Hint] = []
             if lineCount > 0 { list.append(Hint(keys: ["↵"], label: L("copy"))) }
             if lineCount > 1 { list.append(Hint(keys: ["⌘", "⇧", "C"], label: L("copy all"))) }
-            if state.pinned != nil && !pinnedIsMake {
-                list.append(Hint(keys: ["⌘", "E"], label: L("code")))
-                list.append(Hint(keys: ["⌘", "⌫"], label: L("delete")))
-            }
             return list
         }
     }

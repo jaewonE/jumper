@@ -205,11 +205,7 @@ final class LauncherPanel: NSPanel {
         switch event.keyCode {
         case KeyCode.returnKey, KeyCode.enter: controller.send(.commandEnter)
         case KeyCode.c where shift: controller.send(.copyAll)
-        case KeyCode.e: controller.send(.openCode)
-        case KeyCode.delete:
-            let fieldEmpty = text?.string.isEmpty ?? true
-            if controller.state.pinned != nil && fieldEmpty { controller.send(.deleteAction) }
-            else { send(#selector(NSTextView.deleteToBeginningOfLine(_:))) }
+        case KeyCode.delete: send(#selector(NSTextView.deleteToBeginningOfLine(_:)))
         case KeyCode.z: send(Selector(shift ? "redo:" : "undo:"))
         case KeyCode.a: send(#selector(NSText.selectAll(_:)))
         case KeyCode.x: send(#selector(NSText.cut(_:)))
@@ -240,7 +236,7 @@ extension LauncherPanel: NSWindowDelegate {
 
 /// Virtual key codes used here (ANSI layout).
 enum KeyCode {
-    static let a: UInt16 = 0, c: UInt16 = 8, v: UInt16 = 9, x: UInt16 = 7, z: UInt16 = 6, e: UInt16 = 14
+    static let a: UInt16 = 0, c: UInt16 = 8, v: UInt16 = 9, x: UInt16 = 7, z: UInt16 = 6
     static let returnKey: UInt16 = 36, enter: UInt16 = 76, delete: UInt16 = 51, comma: UInt16 = 43
     static let tab: UInt16 = 48, escape: UInt16 = 53
     static let f3: UInt16 = 99

@@ -38,13 +38,18 @@ struct ActionsPage: View {
                         Footnote(text: L("No actions yet. Type make, press Tab and describe one, or add a script file."))
                     }
                     ForEach(actions, id: \.id) { action in
-                        ActionLine(action: action, open: openID == action.id) {
-                            openID = openID == action.id ? nil : action.id
-                        }
-                        if openID == action.id {
-                            // Kept across saves, so an open icon popover stays open.
-                            ActionEditor(action: action, controller: controller) { openID = nil }
-                                .id(action.id)
+                        VStack(alignment: .leading, spacing: 6) {
+                            ActionLine(
+                                action: action,
+                                open: openID == action.id,
+                                toggle: { openID = openID == action.id ? nil : action.id },
+                                setEnabled: { enabled in setEnabled(enabled, for: action) }
+                            )
+                            if openID == action.id {
+                                // Kept across saves, so an open icon popover stays open.
+                                ActionEditor(action: action, controller: controller) { openID = nil }
+                                    .id(action.id)
+                            }
                         }
                     }
                     if !hidden.isEmpty { hiddenList }
@@ -113,6 +118,18 @@ struct ActionsPage: View {
                 Footnote(text: controller.providerName.map { L("Uses %@ (Settings → AI). Actions made here are saved but not run.", $0) }
                          ?? L("Choose an AI provider in Settings → AI first. Actions made here are saved but not run."))
             }
+        }
+    }
+
+    private func setEnabled(_ enabled: Bool, for action: Action) {
+        var m = action.manifest
+        m.enabled = enabled ? nil : false
+        do {
+            try controller.store.update(action, with: m)
+            problem = nil
+            controller.actionsChanged()
+        } catch {
+            problem = error.localizedDescription
         }
     }
 
@@ -191,33 +208,45 @@ private struct ActionLine: View {
     let action: Action
     let open: Bool
     let toggle: () -> Void
+    let setEnabled: (Bool) -> Void
 
     var body: some View {
-        Button(action: toggle) {
-            HStack(spacing: 10) {
-                ActionTile(action: action, size: 22)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(action.name).font(.system(size: 13, weight: .medium))
-                    if let about = action.manifest.description, !about.isEmpty {
-                        Text(about).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+        HStack(spacing: 8) {
+            Toggle(L("Enable “%@”", action.name), isOn: Binding(
+                get: { action.isEnabled },
+                set: { setEnabled($0) }
+            ))
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+            .accessibilityLabel(L("Enable “%@”", action.name))
+
+            Button(action: toggle) {
+                HStack(spacing: 10) {
+                    ActionTile(action: action, size: 22)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(action.name).font(.system(size: 13, weight: .medium))
+                        if let about = action.manifest.description, !about.isEmpty {
+                            Text(about).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
+                    Spacer()
+                    if !action.entryExists {
+                        Label(L("Script missing"), systemImage: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11)).foregroundStyle(.orange)
+                    }
+                    Text(verbatim: action.manifest.runner.rawValue)
+                        .font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9)).foregroundStyle(.tertiary)
                 }
-                Spacer()
-                if !action.entryExists {
-                    Label(L("Script missing"), systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11)).foregroundStyle(.orange)
-                }
-                Text(verbatim: action.manifest.runner.rawValue)
-                    .font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
-                Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9)).foregroundStyle(.tertiary)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 8)
+                .background(open ? RowHighlight(corner: Metrics.boxCorner) : nil)
+                .contentShape(Rectangle())
+                .opacity(action.isEnabled ? 1 : 0.45)
             }
-            .padding(.vertical, 6)
-            .padding(.horizontal, 8)
-            .background(open ? RowHighlight(corner: Metrics.boxCorner) : nil)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityHint(open ? L("Closes the editor") : L("Opens the editor"))
         }
-        .buttonStyle(.plain)
-        .accessibilityHint(open ? L("Closes the editor") : L("Opens the editor"))
     }
 }
 
@@ -254,8 +283,8 @@ private struct ActionEditor: View {
             field(L("Name")) {
                 TextField(L("Name"), text: $name).textFieldStyle(.roundedBorder).labelsHidden().onSubmit(save)
             }
-            field(L("Input")) {
-                Picker(L("Input"), selection: $input) {
+            field(L("Text input")) {
+                Picker(L("Text input"), selection: $input) {
                     Text(L("None")).tag(ActionManifest.Input.none)
                     Text(L("Optional")).tag(ActionManifest.Input.optional)
                     Text(L("Required")).tag(ActionManifest.Input.required)
@@ -294,7 +323,9 @@ private struct ActionEditor: View {
         .padding(12)
         .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: Metrics.boxCorner))
         .onAppear(perform: loadFields)
-        .onChange(of: action.manifest) { _, _ in loadFields() }
+        .onChange(of: action.manifest.name) { _, new in name = new }
+        .onChange(of: action.manifest.input) { _, new in input = new }
+        .onChange(of: action.manifest.timeout) { _, new in seconds = new ?? ActionManifest.defaultTimeout }
         .onDisappear(perform: save)
         .alert(L("Delete “%@”?", action.name), isPresented: $askDelete) {
             Button(L("Cancel"), role: .cancel) {}

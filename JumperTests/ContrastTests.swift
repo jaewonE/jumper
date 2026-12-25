@@ -89,4 +89,13 @@ final class ContrastTests: XCTestCase {
         let overBlack = DarkPalette.background(over: DarkPalette.glassOverBlack)
         XCTAssertNotEqual(overWhite, overBlack)
     }
+
+    /// Provider suggestion card buttons put white text on `brandButtonColor`.
+    func testProviderButtonColorsMeetContrastWithWhite() {
+        for provider in AIProvider.allCases {
+            XCTAssertNotNil(ActionColor.parse(provider.brandColor), provider.rawValue)
+            let button = ActionColor.parse(provider.brandButtonColor)!
+            XCTAssertGreaterThanOrEqual(Contrast.ratio(.white, button), 4.5, provider.rawValue)
+        }
+    }
 }

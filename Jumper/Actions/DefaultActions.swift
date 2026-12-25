@@ -11,15 +11,19 @@ enum DefaultActions {
     }
 
     static let youtubeScript = """
-    #!/bin/bash
-    # Opens YouTube, or its search results for the text passed in.
-    # The text is percent-encoded byte by byte, so spaces, Hangul, "&" and
-    # quotes all reach the address as they were typed.
-    if [ -z "${1:-}" ]; then
-        exec open "https://www.youtube.com/"
-    fi
-    encoded=$(printf %s "$1" | xxd -p | tr -d '\\n' | sed 's/../%&/g')
-    exec open "https://www.youtube.com/results?search_query=$encoded"
+    #!/usr/bin/env python3
+    import subprocess
+    import sys
+    from urllib.parse import quote_plus
+
+    query = sys.argv[1].strip() if len(sys.argv) > 1 else ""
+
+    if query:
+        url = "https://www.youtube.com/results?search_query=" + quote_plus(query)
+    else:
+        url = "https://www.youtube.com/"
+
+    subprocess.run(["open", url], check=True)
 
     """
 
@@ -29,11 +33,11 @@ enum DefaultActions {
             manifest: ActionManifest(
                 name: "youtube",
                 description: L("Open YouTube, or search it"),
-                icon: "play.rectangle",
+                icon: "play.rectangle.fill",
                 color: "#FF0000",
                 input: .optional,
-                runner: .bash,
-                entry: "main.sh",
+                runner: .python,
+                entry: "main.py",
                 timeout: ActionManifest.defaultTimeout,
                 origin: "jumper"
             ),

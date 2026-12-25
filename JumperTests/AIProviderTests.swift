@@ -273,13 +273,13 @@ final class AISetupTests: XCTestCase {
 
         let choice = AISetup.Choice(provider: .codex, settings: ProviderSettings(family: "sol", effort: "high", modelID: "gpt-6.2-sol"))
         for failure in [AIError.usageLimit(.codex, "limit"), .notLoggedIn(.codex, ""), .cancelled, .timedOut(.codex, 120)] {
-            let r = await AISetup.connect(choice, into: old, directory: tmp.url) { throw failure }
+            let r = await AISetup.connect(choice, into: { old }, directory: tmp.url) { throw failure }
             guard case .failure(let e) = r else { return XCTFail() }
             XCTAssertEqual(e, failure)
             XCTAssertEqual(try Data(contentsOf: tmp.url.appendingPathComponent("config.json")), before)
         }
 
-        let ok = await AISetup.connect(choice, into: old, directory: tmp.url) {}
+        let ok = await AISetup.connect(choice, into: { old }, directory: tmp.url) {}
         guard case .success(let saved) = ok else { return XCTFail() }
         XCTAssertEqual(saved.aiProvider, .codex)
         let reloaded = JumperConfig.load(from: tmp.url)
@@ -296,8 +296,71 @@ final class AISetupTests: XCTestCase {
         old.setSettings(ProviderSettings(family: "sonnet", effort: "medium", modelID: "sonnet"), for: .claude)
         old.save(to: tmp.url)
         let choice = AISetup.Choice(provider: .claude, settings: ProviderSettings(family: "sonnet", effort: "max", modelID: "sonnet"))
-        _ = await AISetup.connect(choice, into: old, directory: tmp.url) { throw AIError.failed(.claude, "x") }
+        _ = await AISetup.connect(choice, into: { old }, directory: tmp.url) { throw AIError.failed(.claude, "x") }
         XCTAssertEqual(JumperConfig.load(from: tmp.url).settings(for: .claude).effort, "medium")
+    }
+
+    func testCardDismissedResetsOnlyOnProviderChange() async throws {
+        let tmp = TempDir()
+        var cfg = JumperConfig()
+        cfg.aiProvider = .claude
+        cfg.aiCardDismissed = true
+        cfg.setSettings(ProviderSettings(family: "sonnet", effort: "medium", modelID: "sonnet"), for: .claude)
+        cfg.save(to: tmp.url)
+
+        // Same provider, different effort: stays dismissed.
+        let sameProvider = AISetup.Choice(provider: .claude, settings: ProviderSettings(family: "opus", effort: "high", modelID: "opus"))
+        let r1 = await AISetup.connect(sameProvider, into: { cfg }, directory: tmp.url) {}
+        cfg = try r1.get()
+        XCTAssertTrue(cfg.aiCardDismissed)
+        XCTAssertTrue(JumperConfig.load(from: tmp.url).aiCardDismissed)
+
+        // Failed connection to another provider: stays dismissed.
+        let codexChoice = AISetup.Choice(provider: .codex, settings: ProviderSettings(family: "sol", effort: "medium", modelID: "gpt-6.2-sol"))
+        let rFail = await AISetup.connect(codexChoice, into: { cfg }, directory: tmp.url) { throw AIError.failed(.codex, "fail") }
+        guard case .failure = rFail else { return XCTFail() }
+        XCTAssertTrue(JumperConfig.load(from: tmp.url).aiCardDismissed)
+
+        // Successful switch to another provider: resets to false.
+        let r2 = await AISetup.connect(codexChoice, into: { cfg }, directory: tmp.url) {}
+        cfg = try r2.get()
+        XCTAssertFalse(cfg.aiCardDismissed)
+        XCTAssertFalse(JumperConfig.load(from: tmp.url).aiCardDismissed)
+
+        // Dismiss again on codex, then switch back to claude: resets to false.
+        cfg.aiCardDismissed = true
+        cfg.save(to: tmp.url)
+        let r3 = await AISetup.connect(sameProvider, into: { cfg }, directory: tmp.url) {}
+        cfg = try r3.get()
+        XCTAssertFalse(cfg.aiCardDismissed)
+        XCTAssertFalse(JumperConfig.load(from: tmp.url).aiCardDismissed)
+    }
+
+    func testConfigChangesDuringCheckArePreserved() async throws {
+        let tmp = TempDir()
+        var current = JumperConfig()
+        current.aiProvider = .claude
+        current.aiCardDismissed = false
+        current.autoRunAfterMake = true
+        current.setSettings(ProviderSettings(family: "sonnet", effort: "medium", modelID: "sonnet"), for: .claude)
+        current.save(to: tmp.url)
+
+        let choice = AISetup.Choice(provider: .claude, settings: ProviderSettings(family: "sonnet", effort: "high", modelID: "sonnet"))
+        let result = await AISetup.connect(choice, into: { current }, directory: tmp.url) {
+            // While the check is in flight, the user dismisses the card and changes another setting.
+            current.aiCardDismissed = true
+            current.autoRunAfterMake = false
+            current.save(to: tmp.url)
+        }
+        let saved = try result.get()
+        XCTAssertTrue(saved.aiCardDismissed)
+        XCTAssertFalse(saved.autoRunAfterMake)
+        XCTAssertEqual(saved.settings(for: .claude).effort, "high")
+
+        let reloaded = JumperConfig.load(from: tmp.url)
+        XCTAssertTrue(reloaded.aiCardDismissed)
+        XCTAssertFalse(reloaded.autoRunAfterMake)
+        XCTAssertEqual(reloaded.settings(for: .claude).effort, "high")
     }
 
     func testPythonGate() {
@@ -385,5 +448,22 @@ final class ConfigMigrationTests: XCTestCase {
         c.showMenuBarIcon = false
         c.save(to: tmp.url)
         XCTAssertFalse(JumperConfig.load(from: tmp.url).showMenuBarIcon)
+    }
+
+    func testAICardDismissedRoundTripsAndHandlesBrokenValue() {
+        let tmp = TempDir()
+        var c = JumperConfig()
+        XCTAssertFalse(c.aiCardDismissed)
+        c.aiCardDismissed = true
+        c.save(to: tmp.url)
+        XCTAssertTrue(JumperConfig.load(from: tmp.url).aiCardDismissed)
+        XCTAssertTrue(JumperConfig.isFullyReadable(try! Data(contentsOf: tmp.url.appendingPathComponent("config.json"))))
+
+        let broken = #"{"aiCardDismissed":"yes","hotkey":"⌥ Space"}"#
+        tmp.write("config.json", broken)
+        XCTAssertFalse(JumperConfig.isFullyReadable(Data(broken.utf8)))
+        let loaded = JumperConfig.load(from: tmp.url)
+        XCTAssertFalse(loaded.aiCardDismissed)
+        XCTAssertEqual(loaded.hotkey, "⌥ Space")
     }
 }

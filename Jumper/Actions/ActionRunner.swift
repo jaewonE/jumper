@@ -50,8 +50,8 @@ final class ActionRunner {
             executable = "/bin/bash"
             args = [entry.path]
         case .python:
-            let name = pythonPath.isEmpty ? "python3" : pythonPath
-            guard let python = ExecutableSearch.find(name) else { throw SetupError.pythonNotFound }
+            let python = pythonPath.isEmpty ? PythonProbe.autodetect() : ExecutableSearch.find(pythonPath)
+            guard let python else { throw SetupError.pythonNotFound }
             executable = python
             args = [entry.path]
         case .executable:

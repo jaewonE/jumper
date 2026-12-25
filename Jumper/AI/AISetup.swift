@@ -9,8 +9,10 @@ enum AISetup {
     }
 
     /// Runs the connection check for `choice` and, only if it passes,
-    /// saves the choice. On failure `config.json` is left as it was.
-    static func connect(_ choice: Choice, into config: JumperConfig, directory: URL = Paths.configDirectory,
+    /// reads the latest config and saves the choice on top of it. On
+    /// failure `config.json` is left as it was.
+    static func connect(_ choice: Choice, into latest: () async -> JumperConfig,
+                        directory: URL = Paths.configDirectory,
                         check: () async throws -> Void) async -> Result<JumperConfig, AIError> {
         do {
             try await check()
@@ -19,7 +21,10 @@ enum AISetup {
         } catch {
             return .failure(.failed(choice.provider, error.localizedDescription))
         }
-        var updated = config
+        var updated = await latest()
+        if updated.aiProvider != choice.provider {
+            updated.aiCardDismissed = false
+        }
         updated.aiProvider = choice.provider
         updated.setSettings(choice.settings, for: choice.provider)
         updated.save(to: directory)

@@ -51,6 +51,24 @@ enum AIProvider: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// Brand colour (`#RRGGBB`) for the suggestion card and generated action.
+    var brandColor: String {
+        switch self {
+        case .claude: return "#D97757"
+        case .codex: return "#10A37F"
+        case .gemini: return "#4285F4"
+        }
+    }
+
+    /// Darker button fill (`#RRGGBB`) that keeps >= 4.5:1 contrast with white text.
+    var brandButtonColor: String {
+        switch self {
+        case .claude: return "#B4532F"
+        case .codex: return "#0B7A5E"
+        case .gemini: return "#2F6BD8"
+        }
+    }
+
     /// Where the executable is: the path given in Settings, or the first
     /// one on the augmented PATH.
     func locate(customPath: String) -> String? {

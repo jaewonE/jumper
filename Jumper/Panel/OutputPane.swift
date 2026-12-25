@@ -3,10 +3,11 @@ import SwiftUI
 /// What a run or `make` left behind: the AI's answer, the output lines
 /// (click one to copy it), and any error.
 ///
-/// A run may print 1 MB over tens of thousands of lines. Lines sit in a
-/// lazy stack of fixed height, so only visible rows are built; each row
-/// draws at most a few hundred characters and only the end of a long error
-/// is drawn. Copying always takes the full text.
+/// Long lines wrap instead of truncating, and the list grows to fit up to
+/// `Metrics.outputLimit` before scrolling. Large outputs switch to a fixed-
+/// height lazy stack, each row caps display at 10,000 characters so a single
+/// 1 MB line cannot freeze the window, and only the end of a long error is
+/// drawn. Copying always takes the full text.
 struct OutputPane: View {
     let output: OutputContent
     let selected: Int?
@@ -14,8 +15,7 @@ struct OutputPane: View {
     /// Shown as "Open AI Settings" under an error a setting can fix.
     let onOpenSettings: (() -> Void)?
 
-    static let shownLines = 10
-    static let lineCharacterLimit = 400
+    static let lineCharacterLimit = 10_000
     static let errorCharacterLimit = 6000
 
     var body: some View {
@@ -52,18 +52,36 @@ struct OutputPane: View {
 
     private var lines: some View {
         let all = output.lines
-        let rows = min(all.count, Self.shownLines)
+        let count = all.count
+        let minHeight = CGFloat(count) * Metrics.outputRow + CGFloat(max(0, count - 1)) * Metrics.rowGap
+        let exceedsLimit = minHeight >= Metrics.outputLimit
         return ScrollViewReader { scroller in
-            ScrollView(showsIndicators: all.count > Self.shownLines) {
-                LazyVStack(spacing: Metrics.rowGap) {
-                    ForEach(0..<all.count, id: \.self) { i in
-                        CopyableLine(text: Self.clipped(all[i]), selected: i == selected)
-                            .id(i)
-                            .onTapGesture { onCopy(i) }
+            Group {
+                if exceedsLimit {
+                    ScrollView(showsIndicators: true) {
+                        LazyVStack(spacing: Metrics.rowGap) {
+                            ForEach(0..<count, id: \.self) { i in
+                                CopyableLine(text: Self.clipped(all[i]), selected: i == selected)
+                                    .id(i)
+                                    .onTapGesture { onCopy(i) }
+                            }
+                        }
                     }
+                    .frame(height: Metrics.outputLimit)
+                } else {
+                    ScrollView {
+                        VStack(spacing: Metrics.rowGap) {
+                            ForEach(0..<count, id: \.self) { i in
+                                CopyableLine(text: Self.clipped(all[i]), selected: i == selected)
+                                    .id(i)
+                                    .onTapGesture { onCopy(i) }
+                            }
+                        }
+                    }
+                    .frame(maxHeight: Metrics.outputLimit)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(height: Metrics.listHeight(rows: rows, rowHeight: Metrics.outputRow) - Metrics.gutter * 2)
             .onChange(of: selected) { _, row in
                 if let row { scroller.scrollTo(row) }
             }
@@ -86,11 +104,11 @@ private struct CopyableLine: View {
     var body: some View {
         Text(text.isEmpty ? " " : text)
             .font(.system(size: 13, design: .monospaced))
-            .lineLimit(1)
-            .truncationMode(.tail)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
-            .frame(height: Metrics.outputRow)
+            .padding(.vertical, 6)
+            .frame(minHeight: Metrics.outputRow)
             .background(selected ? RowHighlight() : nil)
             .padding(.horizontal, Metrics.gutter)
             .contentShape(Rectangle())
