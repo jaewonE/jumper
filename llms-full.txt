@@ -1,0 +1,137 @@
+# Jumper — Full Factual Reference (v1.2.0)
+
+Canonical URL: https://jaewone.github.io/jumper/
+Korean URL: https://jaewone.github.io/jumper/ko/
+Source repository: https://github.com/jaewonE/jumper
+Latest release page: https://github.com/jaewonE/jumper/releases/latest
+v1.2.0 DMG: https://github.com/jaewonE/jumper/releases/download/v1.2.0/Jumper-1.2.0.dmg
+
+## 1. Summary
+
+Jumper is a small, free, open-source macOS application launcher written solely in Swift (with one external Swift Package dependency, HotKey by Sam Soffes under the MIT License). It targets macOS 14.0 (Sonoma) and later as a Universal binary (`arm64` and `x86_64`).
+
+Jumper was created to provide a lightweight, reliable alternative when macOS Spotlight feels heavy or fails to find installed applications due to cache issues.
+
+### What Jumper does
+1. **Open installed apps** by English or Korean name. Hangul syllables and compound jamo are normalized (NFC) and decomposed into single jamo at character boundaries so intermediate keystrokes while typing Korean (for example `ㄱ`, `계`, `곗`, `계사`, `계산기`) keep matching apps visible continuously.
+2. **Search the web** in the system default browser—either via `Enter` when no app or action matches, or immediately via `⌘ Enter`. The URL template (`{query}`) is configurable in Settings (default: `https://www.google.com/search?q={query}`).
+3. **Run local script actions**: press `Tab` to pin an action, enter optional or required text input, and press `Enter`. Actions can be added from script files, placed directly under `~/.config/jumper/actions/`, or generated with the built-in `make` action using Claude Code (`claude`), Codex CLI (`codex`), or Antigravity CLI (`agy`). A Python `youtube` action is installed once on first run.
+
+### What Jumper intentionally does NOT include
+- No clipboard history
+- No text snippets / expansion
+- No AI chat window
+- No auto-update mechanism
+- No telemetry or analytics
+- No Accessibility or Input Monitoring permission required for the core launcher
+
+## 2. Disambiguation
+
+Another unrelated macOS application is also named "Jumper" (a video search tool). Both apps want `/Applications/Jumper.app`, so installing both at `/Applications/Jumper.app` causes a filename conflict.
+
+## 3. Release History Highlights
+
+### Version 1.2.0
+- **All-apps grid before typing**: Opening the launcher with an empty input displays all installed apps alphabetically in a 6-column grid. Clicking an app opens it. The grid disappears as soon as a single character is typed or action mode is entered, and returns when the input is cleared. There is no keyboard navigation for the grid. Controlled by **Settings → General → Show all apps before typing** (Korean: **설정 → 일반 → 입력 전 모든 앱 표시**), enabled by default.
+- **Launcher position**: Added **Settings → General → Open launcher at** (Korean: **설정 → 일반 → 런처 위치**) with two options: **Top center** (**항상 가운데 상단**, default: horizontally centered on the screen with the mouse pointer, top edge one-third down from the top) and **Last position** (**마지막 종료 지점**: reopens where it was last closed and persists across restarts).
+- Added **Language** selector in **Settings → General** with two options: `English` (default regardless of macOS system language) and `한국어`.
+- Changing language updates the launcher, Settings window (including sidebar and window title), and menu bar menu immediately without restarting.
+- Displayed application names follow the chosen app language, while search continues matching both English and Korean names.
+
+### Version 1.1.0 (included in 1.2.0)
+- **One-click AI action card**: after connecting a provider in Settings → AI, a suggestion card offers to generate a direct Claude, ChatGPT, or Gemini question action with the selected model.
+- **Per-action enable/disable checkboxes** in Settings → Actions: disabled actions move to the bottom of the list and are hidden from the launcher without deleting their folder.
+- **Wrapped multi-line output**: long output lines wrap across multiple rows instead of truncating with an ellipsis.
+- Removed launcher-level `⌘ E` (open code) and double `⌘ ⌫` (delete action); both are performed in Settings → Actions.
+- Default `youtube` action switched to a Python script with a filled red play icon (`play.rectangle.fill`, `#FF0000`) on new installs.
+
+## 4. Matching & Ranking Rules
+
+1. **Exact name match**
+2. **Prefix, word initials (`vsc` → Visual Studio Code), contained match, and Hangul jamo boundary match**
+3. **Scattered letters** (`cat` → ChatGPT)
+4. **Search the web** (fallback only when nothing matches)
+
+Within each match tier, items are sorted by the number of days used in the last 90 days (combining macOS launch records and Jumper's own `usage.json`), then most recently used, then closer match quality.
+
+## 5. Keyboard Shortcuts
+
+- Global hotkey (default): `⌘ ⇧ Space`. To use `⌘ Space`, disable "Show Spotlight search" in System Settings → Keyboard → Keyboard Shortcuts → Spotlight, then pick `⌘ Space` in Jumper Settings or the menu bar menu.
+- Open Settings: Menu bar icon, `F3` while launcher is open (or `fn F3` if macOS retains Mission Control), `⌘ ,`, or reopening Jumper from Finder. The menu bar icon can be disabled in Settings → General.
+- `Enter`: Open first result (search) / Run pinned action / Copy selected output line (or re-run if no line).
+- `⌘ Enter`: Search the web immediately.
+- `Tab`: Complete and pin an action.
+- `↑` / `↓`: Move selection in results or output lines.
+- `⌫`: Delete character; unpin action when input is empty.
+- `Esc`: Clear input then close (search) / Unpin (action pinned) / Cancel and terminate script and child processes (running or making) / Clear output.
+- `⌘ ⇧ C`: Copy all output lines.
+
+## 6. Script Actions Specification
+
+Configuration directory: `~/.config/jumper/` (overridable via `JUMPER_CONFIG_DIR` environment variable).
+Files:
+- `~/.config/jumper/config.json`
+- `~/.config/jumper/usage.json`
+- `~/.config/jumper/actions/<folder>/action.json` and script file
+
+Required fields in `action.json`:
+- `name` (string, case-insensitive unique; `make` is built-in and reserved)
+- `runner` (`"bash"`, `"python"`, or `"executable"`)
+- `entry` (relative file in folder or absolute path; `~` supported)
+
+Optional fields in `action.json`:
+- `input`: `"none"`, `"optional"` (default), or `"required"`
+- `timeout`: integer seconds (default `30`)
+- `description`: string shown under action name
+- `icon`: SF Symbols name
+- `color`: `#RRGGBB` hex string (default: accent colour; auto-adjusted for legibility on draw while preserving saved hex)
+- `enabled`: boolean (default `true`)
+- `schema`: format version (default `1`)
+- `origin`, `prompt`: metadata written by Jumper
+
+Execution guarantees:
+- Entire input is passed as a single argument (`$1` or `sys.argv[1]`), preserving pasted line breaks (shown as `⏎`). Empty input passes zero arguments. Input is never assembled into a shell command string.
+- Augmented `PATH` prepends `~/.local/bin`, `/opt/homebrew/bin`, and `/usr/local/bin`. Working directory is the script's folder.
+- Output keeps the launcher open, one line per row with wrapping. Clean exit with no output closes the launcher. Failure displays stderr.
+- Limits: per-action timeout (default 30 seconds) and 1 MB output cap. Exceeding limits or pressing `Esc` terminates the script and all spawned child processes.
+
+## 7. Built-in `make` Action & AI CLI Security Boundaries
+
+In **Settings → AI**, users configure top-to-bottom:
+1. **Python**: detected or chosen manually and verified by executing it to report a Python 3 version (`/usr/bin/python3` is only executed if Xcode command line tools are installed, avoiding the macOS install prompt).
+2. **Provider**: Claude Code (`claude`), Codex CLI (`codex`), or Antigravity CLI (`agy`). Only installed tools can be selected; custom paths are supported.
+3. **Model & reasoning level**: family line without pinned version plus reasoning effort. **Check connection** sends one short request; settings are saved only on success.
+
+When `make` runs:
+- Invokes the configured CLI in an empty temporary folder (deleted afterwards) with stdin closed and no auto-approve permission flags:
+  - `claude -p "<text>" --model <alias> --effort <level> --safe-mode --tools "" --no-session-persistence --output-format json --json-schema '<schema>' --system-prompt '<rules>'`
+  - `codex exec --skip-git-repo-check --ephemeral --ignore-user-config --ignore-rules --no-subagents -s read-only -m <id> -c model_reasoning_effort=<level> --output-schema <file> -o <file> "<rules + text>"`
+  - `agy -p "<rules + text>" --model <id> --output-format json --json-schema '<schema>' --sandbox --disable-slash-commands`
+- Syntax checks generated code (`bash -n` or Python `ast.parse`) with one retry on failure.
+- Registers the action with name, icon, and colour, and runs it once without input (unless `input` is `required` or **Run actions right after make** is disabled in Settings → AI).
+
+Important security disclosures:
+- By default, a newly created action runs once with the user's permissions before the user reads its code. Users can turn off **Run actions right after make** in Settings → AI to inspect code first via Settings → Actions → Open code.
+- `codex` and `agy` still run as sandboxed agents that can read files readable by the user; `agy`'s own settings, plugins, and MCP servers cannot be disabled via CLI flag; `codex` may still read its global instructions file. All three tools send the prompt to their service using the user's logged-in account.
+- Nothing is called during ordinary launcher search, and Jumper never switches silently to another model.
+
+## 8. Installation & Building from Source
+
+### Binary DMG Install
+1. Download `Jumper-1.2.0.dmg` from https://github.com/jaewonE/jumper/releases/download/v1.2.0/Jumper-1.2.0.dmg
+2. Drag `Jumper.app` to `/Applications`.
+3. First launch: because Jumper is ad-hoc signed and not notarized, macOS Gatekeeper blocks it. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the Jumper notice.
+
+### Build from Source
+Requirements: macOS 14+ and Xcode 15+.
+```bash
+git clone https://github.com/jaewonE/jumper.git
+cd jumper
+xcodebuild -project Jumper.xcodeproj -scheme Jumper -configuration Release -derivedDataPath build build
+open build/Build/Products/Release/Jumper.app
+```
+
+## 9. License
+
+GNU General Public License v3.0 or later (GPL-3.0-or-later). Provided with no warranty.
+Third-party notice: HotKey by Sam Soffes (MIT License, Copyright (c) 2017–2019 Sam Soffes).

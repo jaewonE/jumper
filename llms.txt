@@ -1,0 +1,29 @@
+# Jumper
+
+> A small, free, open-source macOS launcher written solely in Swift for macOS 14 and later. Opens installed apps with English and Korean Hangul jamo matching, searches the web in your default browser, and runs local script actions—either added from script files or generated with Claude Code (`claude`), Codex CLI (`codex`), or Antigravity CLI (`agy`).
+
+- Current release: 1.2.0
+- Platform: macOS 14 Sonoma or later (Universal binary: Apple Silicon and Intel)
+- License: GPL-3.0-or-later
+- Repository: https://github.com/jaewonE/jumper
+- Technical reference (shortcuts, `action.json`, CLI flags, build): https://github.com/jaewonE/jumper/blob/main/AGENT.md
+- Download DMG (1.2.0): https://github.com/jaewonE/jumper/releases/download/v1.2.0/Jumper-1.2.0.dmg
+- Latest releases: https://github.com/jaewonE/jumper/releases/latest
+- Signing: Ad-hoc signed, not notarized (on first launch: System Settings → Privacy & Security → Open Anyway)
+- Disambiguation: Unrelated to the macOS video search app also named Jumper (both install to `/Applications/Jumper.app`).
+
+## Pages
+
+- [English Homepage](https://jaewone.github.io/jumper/): Interactive launcher preview, Hangul jamo matching, `make` action workflow demo, 1.2.0 General Settings preview, install steps, and FAQ.
+- [Korean Homepage (한국어)](https://jaewone.github.io/jumper/ko/): Full Korean version of the homepage.
+- [Full Technical Reference for LLMs](https://jaewone.github.io/jumper/llms-full.txt): Complete factual documentation of features, intentionally excluded scope, `action.json` schema, CLI flags, security boundaries, shortcuts, and build steps.
+
+## Core Facts
+
+- Three capabilities: (1) Open apps by English or Korean name (jamo-by-jamo Hangul matching + 90-day usage ranking), (2) Search the web in the default browser, (3) Run folder-based script actions (`bash`, `python`, `executable`) or generate them with `make` + `Tab`.
+- Intentionally excluded: no clipboard history, no snippets, no AI chat, no auto-update.
+- Permissions: does not require Accessibility or Input Monitoring permissions for core launcher operation.
+- New in 1.2.0:
+  - Alphabetical 6-column grid of all installed apps when the launcher opens with an empty search bar (click to open; hides on first character or action mode and returns when cleared; no keyboard grid navigation; toggleable via Settings → General → "Show all apps before typing" / "입력 전 모든 앱 표시", enabled by default).
+  - Launcher window position in Settings → General → "Open launcher at" / "런처 위치": "Top center" / "항상 가운데 상단" (default: horizontally centered on the screen with the mouse pointer, top edge one-third down) or "Last position" / "마지막 종료 지점" (reopens where last closed, persisted across restarts).
+  - In-app Language setting in Settings → General (`English` default regardless of system language, `한국어`), live switching without restart.
