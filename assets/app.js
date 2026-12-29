@@ -1,4 +1,4 @@
-/* Jumper 1.2.0 — Optimized Homepage Script
+/* Jumper 1.3.0 — Optimized Homepage Script
    Viewport-aware & tab-visibility-aware animations, event delegation,
    lazy video loading, zero idle CPU offscreen, reduced-motion support. */
 (() => {
@@ -9,7 +9,7 @@
 
   const T = isKo
     ? {
-        placeholderSearch: "앱과 액션 검색",
+        placeholderSearch: "앱, 액션, 루틴 검색",
         placeholderMake: "만들 액션을 설명하세요…",
         placeholderOpt: "입력 (선택)…",
         appLabel: "앱",
@@ -52,7 +52,7 @@
         tierWeb: "웹 검색",
       }
     : {
-        placeholderSearch: "Search apps and actions",
+        placeholderSearch: "Search apps, actions, and routines",
         placeholderMake: "Describe the action to make…",
         placeholderOpt: "Input (optional)…",
         appLabel: "Application",
@@ -840,7 +840,7 @@
   }
 
   // =========================================================================
-  // 4. CHAPTER 3: INTERACTIVE 1.2.0 SETTINGS -> GENERAL PREVIEW
+  // 4. CHAPTER 3: INTERACTIVE 1.3.0 SETTINGS -> GENERAL PREVIEW
   // =========================================================================
   const miniScreen = document.getElementById("mini-screen");
   if (miniScreen) {
@@ -882,8 +882,8 @@
         miniEmpty.hidden = show;
       } else if (btn.dataset.lang) {
         miniKo = btn.dataset.lang === "ko";
-        miniPlaceholder.textContent = miniKo ? "앱과 액션 검색" : "Search apps and actions";
-        miniHint.textContent = miniKo ? "Tab 액션 · F3 설정" : "Tab action · F3 settings";
+        miniPlaceholder.textContent = miniKo ? "앱, 액션, 루틴 검색" : "Search apps, actions, and routines";
+        miniHint.textContent = miniKo ? "Tab 만들기 · F3 설정" : "F3 settings";
         miniEmpty.textContent = miniKo ? "앱 이름을 입력하거나 Tab으로 액션을 실행하세요." : "Type an app name or press Tab for actions.";
         const names = miniKo ? NAMES_KO : NAMES_EN;
         miniLabels.forEach((el, i) => {

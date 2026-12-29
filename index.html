@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Jumper — Small Open-Source macOS Launcher for Apps, Web Search &amp; Script Actions</title>
-  <meta name="description" content="Jumper 1.2.0 is a free, open-source macOS launcher written solely in Swift for macOS 14+. Open apps with English and Korean Hangul jamo matching, search the web, and run local script actions or create them with Claude Code, Codex CLI, or Antigravity CLI.">
+  <meta name="description" content="Jumper 1.3.0 is a free, open-source macOS launcher written solely in Swift for macOS 14+. Open apps with English and Korean Hangul jamo matching, search the web, and run local script actions and scheduled routines or create them with Claude Code, Codex CLI, or Antigravity CLI.">
   <meta name="theme-color" content="#faf9f6">
   <link rel="canonical" href="https://jaewone.github.io/jumper/">
   <link rel="alternate" hreflang="en" href="https://jaewone.github.io/jumper/">
@@ -29,7 +29,7 @@
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Jumper — Small Open-Source macOS Launcher">
-  <meta name="twitter:description" content="Open apps by English or Korean jamo, search the web, and run local script actions or create them with Claude Code, Codex CLI, or Antigravity CLI. macOS 14+, pure Swift, GPL-3.0.">
+  <meta name="twitter:description" content="Open apps by English or Korean jamo, search the web, and run local script actions and scheduled routines or create them with Claude Code, Codex CLI, or Antigravity CLI. macOS 14+, pure Swift, GPL-3.0.">
   <meta name="twitter:image" content="https://jaewone.github.io/jumper/assets/og-image.png">
 
   <link rel="stylesheet" href="./assets/style.css">
@@ -53,7 +53,7 @@
         "isPartOf": { "@id": "https://jaewone.github.io/jumper/#website" },
         "about": { "@id": "https://jaewone.github.io/jumper/#software" },
         "inLanguage": "en",
-        "description": "Official homepage for Jumper 1.2.0, a small open-source macOS launcher written solely in Swift."
+        "description": "Official homepage for Jumper 1.3.0, a small open-source macOS launcher written solely in Swift."
       },
       {
         "@type": "SoftwareApplication",
@@ -62,9 +62,9 @@
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "macOS 14.0 or later",
         "softwareRequirements": "macOS 14 Sonoma or later (Universal binary for Apple Silicon and Intel)",
-        "softwareVersion": "1.2.0",
+        "softwareVersion": "1.3.0",
         "url": "https://jaewone.github.io/jumper/",
-        "downloadUrl": "https://github.com/jaewonE/jumper/releases/download/v1.2.0/Jumper-1.2.0.dmg",
+        "downloadUrl": "https://github.com/jaewonE/jumper/releases/download/v1.3.0/Jumper-1.3.0.dmg",
         "releaseNotes": "https://github.com/jaewonE/jumper/releases/latest",
         "codeRepository": "https://github.com/jaewonE/jumper",
         "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -83,7 +83,7 @@
           "price": "0",
           "priceCurrency": "USD"
         },
-        "description": "A small open-source macOS launcher written solely in Swift that opens apps by English or Korean Hangul jamo name, searches the web in the default browser, and runs local script actions or creates them using Claude Code, Codex CLI, or Antigravity CLI.",
+        "description": "A small open-source macOS launcher written solely in Swift that opens apps by English or Korean Hangul jamo name, searches the web in the default browser, and runs local script actions and scheduled routines or creates them using Claude Code, Codex CLI, or Antigravity CLI.",
         "featureList": [
           "Open installed macOS apps by English or Korean name with jamo-by-jamo Hangul matching",
           "Alphabetical 6-column grid of all installed apps when the launcher opens with empty input (toggleable in Settings > General)",
@@ -91,7 +91,9 @@
           "Usage-aware result ranking combining macOS launch records and Jumper usage over the last 90 days",
           "Fallback web search on Enter or direct web search with Command+Enter in the default browser",
           "Folder-based script actions in ~/.config/jumper/actions/ supporting bash, python, and executable scripts",
-          "Built-in make action to create syntax-checked actions via Claude Code, Codex CLI, or Antigravity CLI",
+          "Routines: scripts that run daily, every N days, weekly, monthly, yearly, or a set time after the last run while Jumper is open, with the last result kept in the launcher",
+          "Action strip on the first screen, ordered by use over the last 90 days, with arrow-key navigation through actions and apps",
+          "Built-in make action to create syntax-checked actions and routines via Claude Code, Codex CLI, or Antigravity CLI",
           "Live English (default) and Korean interface switching in Settings without restarting",
           "No Accessibility or Input Monitoring permission required for the core launcher"
         ]
@@ -105,7 +107,7 @@
             "name": "What is Jumper for macOS?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Jumper 1.2.0 is a free, open-source macOS launcher written solely in Swift (GPL-3.0-or-later) for macOS 14 Sonoma and later on Apple Silicon and Intel. It opens installed apps by English or Korean name with Hangul jamo matching, searches the web in your default browser, and runs local script actions—while intentionally omitting clipboard history, snippets, AI chat, and auto-update."
+              "text": "Jumper 1.3.0 is a free, open-source macOS launcher written solely in Swift (GPL-3.0-or-later) for macOS 14 Sonoma and later on Apple Silicon and Intel. It opens installed apps by English or Korean name with Hangul jamo matching, searches the web in your default browser, runs local script actions, and runs routines on a schedule—while intentionally omitting clipboard history, snippets, AI chat, and auto-update."
             }
           },
           {
@@ -129,7 +131,7 @@
             "name": "How does make work, and do I need a Jumper subscription?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Type make, press Tab, and describe what you want. Jumper calls whichever CLI you already have installed and selected in Settings > AI—Claude Code (claude), Codex CLI (codex), or Antigravity CLI (agy)—using your own account and plan. There is no Jumper subscription, and app search, web search, and manual scripts work without any AI tool. New actions run once by default; turn off Run actions right after make in Settings > AI to read the code first."
+              "text": "Type make, press Tab, and describe what you want. Jumper calls whichever CLI you already have installed and selected in Settings > AI—Claude Code (claude), Codex CLI (codex), or Antigravity CLI (agy)—using your own account and plan. There is no Jumper subscription, and app search, web search, and manual scripts work without any AI tool. New actions run once by default; turn off Run right after make in Settings > AI to read the code first."
             }
           },
           {
@@ -162,12 +164,12 @@
       <a class="brand" href="./">
         <img class="brand-icon" src="./assets/icon-128.png" alt="Jumper app icon" width="30" height="30" fetchpriority="high">
         <span>Jumper</span>
-        <span class="version-pill">v1.2.0</span>
+        <span class="version-pill">v1.3.0</span>
       </a>
 
       <nav class="site-nav" aria-label="Primary">
         <a href="#make">Actions</a>
-        <a href="#craft">1.2.0</a>
+        <a href="#craft">1.3.0</a>
         <a href="#hangul">Matching</a>
         <a href="#install">Install</a>
         <a href="#faq">FAQ</a>
@@ -178,7 +180,7 @@
           <span aria-current="page">EN</span>
           <a href="./ko/" lang="ko" hreflang="ko">한국어</a>
         </div>
-        <a class="btn btn-primary btn-sm btn-download-nav" href="https://github.com/jaewonE/jumper/releases/download/v1.2.0/Jumper-1.2.0.dmg">Download</a>
+        <a class="btn btn-primary btn-sm btn-download-nav" href="https://github.com/jaewonE/jumper/releases/download/v1.3.0/Jumper-1.3.0.dmg">Download</a>
         <button type="button" class="menu-toggle" id="mobile-menu-btn" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Open menu">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
             <path d="M3 5.5h14M3 10h14M3 14.5h14"/>
@@ -190,13 +192,13 @@
 
   <nav class="mobile-drawer" id="mobile-drawer" data-open="false" aria-label="Mobile navigation">
     <a href="#make">Actions &amp; make</a>
-    <a href="#craft">1.2.0 &amp; Focus</a>
+    <a href="#craft">1.3.0 &amp; Focus</a>
     <a href="#hangul">Matching</a>
     <a href="#install">Install</a>
     <a href="#faq">FAQ</a>
     <a href="https://github.com/jaewonE/jumper/blob/main/AGENT.md" rel="noopener">Reference (AGENT.md)</a>
     <div class="mobile-drawer-footer">
-      <a class="btn btn-primary" href="https://github.com/jaewonE/jumper/releases/download/v1.2.0/Jumper-1.2.0.dmg">Download Jumper 1.2.0 (.dmg)</a>
+      <a class="btn btn-primary" href="https://github.com/jaewonE/jumper/releases/download/v1.3.0/Jumper-1.3.0.dmg">Download Jumper 1.3.0 (.dmg)</a>
       <a class="btn btn-secondary" href="https://github.com/jaewonE/jumper" rel="noopener">View on GitHub</a>
     </div>
   </nav>
@@ -222,11 +224,11 @@
           </p>
 
           <div class="hero-cta-row">
-            <a class="btn btn-primary" href="https://github.com/jaewonE/jumper/releases/download/v1.2.0/Jumper-1.2.0.dmg">
+            <a class="btn btn-primary" href="https://github.com/jaewonE/jumper/releases/download/v1.3.0/Jumper-1.3.0.dmg">
               <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16.5h12"/>
               </svg>
-              Download Jumper 1.2.0
+              Download Jumper 1.3.0
             </a>
             <a class="btn btn-secondary" href="https://github.com/jaewonE/jumper" rel="noopener">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -259,7 +261,7 @@
 
                 <div class="jp-input-wrap">
                   <label class="sr-only" for="jp-input">Try typing an app name, Korean jamo, or action</label>
-                  <input class="jp-input" id="jp-input" type="text" autocomplete="off" spellcheck="false" placeholder="Search apps and actions">
+                  <input class="jp-input" id="jp-input" type="text" autocomplete="off" spellcheck="false" placeholder="Search apps, actions, and routines">
                 </div>
 
                 <span class="jp-jamo-badge" id="jp-jamo-badge" aria-live="polite"></span>
@@ -303,7 +305,7 @@
           <div class="eyebrow">Script actions &amp; make</div>
           <h2 id="make-title">Say what you want. Jumper wires up the script.</h2>
           <p class="lead">
-            Type <code>make</code>, press <kbd class="kbd">Tab</kbd>, and describe a tool in plain language. Your own AI CLI writes the script, checks its syntax, and pins it as an action you can run anytime.
+            Type <code>make</code>, press <kbd class="kbd">Tab</kbd>, and describe a tool in plain language. Your own AI CLI writes the script, checks its syntax, and saves it as an action you can run anytime. Say when it should run, and it becomes a routine that runs on its own.
           </p>
         </div>
 
@@ -336,7 +338,7 @@
           <div>
             <span class="make-step-num">01</span>
             <h3>Describe or drop a script</h3>
-            <p>Use <code>make</code> + <kbd class="kbd">Tab</kbd>, or bring your own Bash, Python, or executable file in Settings → Actions. <code>youtube</code> comes ready on first run.</p>
+            <p>Use <code>make</code> + <kbd class="kbd">Tab</kbd>, or bring your own Bash, Python, or executable file in Settings → Actions or Routines. <code>youtube</code> comes ready on first run.</p>
           </div>
           <div>
             <span class="make-step-num">02</span>
@@ -357,17 +359,17 @@
             <span class="provider-chip">Antigravity CLI <code>agy</code></span>
           </div>
           <p class="make-disclosure">
-            Uses your existing CLI and account—plus a one-click “Ask your AI” action in Settings → AI. New actions run once by default; turn off <em>Run actions right after make</em> to inspect code first.
+            Uses your existing CLI and account—plus a one-click “Ask your AI” action in Settings → AI. New actions and routines run once by default, and if that run fails your AI gets the error and one chance to fix the script; turn off <em>Run right after make</em> to inspect code first.
             <a href="https://github.com/jaewonE/jumper/blob/main/AGENT.md#actions" rel="noopener">Action schema &amp; CLI flags in AGENT.md →</a>
           </p>
         </div>
       </div>
     </section>
 
-    <!-- CHAPTER 3: CRAFT, 1.2.0 LIVE SETTINGS PREVIEW & DELIBERATE RESTRAINT -->
+    <!-- CHAPTER 3: CRAFT, 1.3.0 LIVE SETTINGS PREVIEW & DELIBERATE RESTRAINT -->
     <section id="craft" aria-labelledby="craft-title">
       <div class="wrap craft-grid">
-        <div class="craft-stage" aria-label="Interactive Jumper 1.2.0 General Settings preview">
+        <div class="craft-stage" aria-label="Interactive Jumper 1.3.0 General Settings preview">
           <div class="mini-screen" id="mini-screen" data-pos="top">
             <div class="mini-menubar" aria-hidden="true">
               <span>Jumper</span>
@@ -375,8 +377,8 @@
             </div>
             <div class="mini-launcher">
               <div class="mini-launcher-bar">
-                <span id="mini-placeholder">Search apps and actions</span>
-                <span id="mini-hint">Tab action · F3 settings</span>
+                <span id="mini-placeholder">Search apps, actions, and routines</span>
+                <span id="mini-hint">F3 settings</span>
               </div>
               <div class="mini-launcher-grid" id="mini-launcher-grid" data-hidden="false" aria-hidden="true">
                 <div class="mini-dot-app"><i style="background:#1d63ed"></i><span>App Store</span></div>
@@ -428,7 +430,7 @@
           <div class="eyebrow">Small on purpose</div>
           <h2 id="craft-title">Just a launcher. Nothing you didn’t ask for.</h2>
           <p class="lead">
-            Written solely in Swift with one dependency (HotKey). Jumper 1.2.0 adds the 6-column app grid, remembered window position, and instant English/Korean switching—while keeping everything else out.
+            Written solely in Swift with one dependency (HotKey). Jumper 1.3.0 adds routines that run on a schedule, a first screen with your most used actions, and arrow keys that move through all of it—while keeping everything else out.
           </p>
 
           <ul class="omitted-list">
@@ -513,14 +515,14 @@
     <section class="band-subtle" id="install" aria-labelledby="install-title">
       <div class="wrap install-split">
         <div>
-          <div class="eyebrow">Get Jumper 1.2.0</div>
+          <div class="eyebrow">Get Jumper 1.3.0</div>
           <h2 id="install-title">Ready in three quick steps.</h2>
           <p class="lead">
             One universal DMG for Apple Silicon and Intel Macs running macOS 14 Sonoma or later.
           </p>
 
           <div class="install-actions">
-            <a class="btn btn-primary" href="https://github.com/jaewonE/jumper/releases/download/v1.2.0/Jumper-1.2.0.dmg">Download Jumper-1.2.0.dmg</a>
+            <a class="btn btn-primary" href="https://github.com/jaewonE/jumper/releases/download/v1.3.0/Jumper-1.3.0.dmg">Download Jumper-1.3.0.dmg</a>
             <a class="btn btn-secondary" href="https://github.com/jaewonE/jumper/blob/main/AGENT.md#build-from-source" rel="noopener">Build from source</a>
           </div>
 
@@ -535,7 +537,7 @@
               <span class="install-num">01</span>
               <div>
                 <h3>Drag Jumper to Applications</h3>
-                <p>Open <code>Jumper-1.2.0.dmg</code> and move <code>Jumper.app</code> into your Applications folder.</p>
+                <p>Open <code>Jumper-1.3.0.dmg</code> and move <code>Jumper.app</code> into your Applications folder.</p>
               </div>
             </li>
             <li class="install-step">
@@ -570,7 +572,7 @@
             Straight facts on how Jumper runs, signs, and stays out of your way.
           </p>
           <div class="fact-pills" aria-label="Key facts">
-            <span class="fact-pill">v1.2.0</span>
+            <span class="fact-pill">v1.3.0</span>
             <span class="fact-pill">macOS 14+</span>
             <span class="fact-pill">Pure Swift</span>
             <span class="fact-pill">GPL-3.0</span>
@@ -585,7 +587,7 @@
           <details class="faq-item" open>
             <summary>What is Jumper for macOS?</summary>
             <div class="faq-answer">
-              <p>Jumper 1.2.0 is a free, open-source macOS launcher written solely in Swift (GPL-3.0-or-later) for macOS 14 Sonoma and later on Apple Silicon and Intel. It opens installed apps by English or Korean name with Hangul jamo matching, searches the web in your default browser, and runs local script actions—while intentionally omitting clipboard history, snippets, AI chat, and auto-update.</p>
+              <p>Jumper 1.3.0 is a free, open-source macOS launcher written solely in Swift (GPL-3.0-or-later) for macOS 14 Sonoma and later on Apple Silicon and Intel. It opens installed apps by English or Korean name with Hangul jamo matching, searches the web in your default browser, runs local script actions, and runs routines on a schedule—while intentionally omitting clipboard history, snippets, AI chat, and auto-update.</p>
             </div>
           </details>
 
@@ -606,7 +608,7 @@
           <details class="faq-item">
             <summary>How does make work, and do I need a Jumper subscription?</summary>
             <div class="faq-answer">
-              <p>Type make, press Tab, and describe what you want. Jumper calls whichever CLI you already have installed and selected in Settings &gt; AI—Claude Code (claude), Codex CLI (codex), or Antigravity CLI (agy)—using your own account and plan. There is no Jumper subscription, and app search, web search, and manual scripts work without any AI tool. New actions run once by default; turn off Run actions right after make in Settings &gt; AI to read the code first.</p>
+              <p>Type make, press Tab, and describe what you want. Jumper calls whichever CLI you already have installed and selected in Settings &gt; AI—Claude Code (claude), Codex CLI (codex), or Antigravity CLI (agy)—using your own account and plan. There is no Jumper subscription, and app search, web search, and manual scripts work without any AI tool. New actions run once by default; turn off Run right after make in Settings &gt; AI to read the code first.</p>
             </div>
           </details>
 
@@ -635,7 +637,7 @@
           <a class="brand" href="./">
             <img class="brand-icon" src="./assets/icon-128.png" alt="Jumper app icon" width="28" height="28">
             <span>Jumper</span>
-            <span class="version-pill">v1.2.0</span>
+            <span class="version-pill">v1.3.0</span>
           </a>
           <p>A small open-source macOS launcher written solely in Swift.</p>
         </div>

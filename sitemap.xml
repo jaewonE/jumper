@@ -3,7 +3,7 @@
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://jaewone.github.io/jumper/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jaewone.github.io/jumper/"/>
     <xhtml:link rel="alternate" hreflang="ko" href="https://jaewone.github.io/jumper/ko/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jaewone.github.io/jumper/"/>
@@ -12,7 +12,7 @@
   </url>
   <url>
     <loc>https://jaewone.github.io/jumper/ko/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://jaewone.github.io/jumper/"/>
     <xhtml:link rel="alternate" hreflang="ko" href="https://jaewone.github.io/jumper/ko/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jaewone.github.io/jumper/"/>
@@ -21,13 +21,13 @@
   </url>
   <url>
     <loc>https://jaewone.github.io/jumper/llms.txt</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://jaewone.github.io/jumper/llms-full.txt</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
