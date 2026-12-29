@@ -16,9 +16,13 @@ final class QueryFieldEditor: NSTextView {
     /// Debug log of key handling for the IME self-test.
     static var trace: ((String) -> Void)?
 
-    /// True while a run or `make` is going: the text cannot be edited, but
-    /// Esc and the ⌘ shortcuts still work.
+    /// True while a run, `make`, or routine result is shown: text cannot be edited,
+    /// while Esc and ⌘ shortcuts still work.
     var isLocked: () -> Bool = { false }
+
+    /// True whenever the insertion caret should be hidden (read-only field, or
+    /// keyboard selection is on the alert/action strip/app grid below).
+    var isCursorHidden: () -> Bool = { false }
 
     /// Called with the whole text, marked part included, whenever an input
     /// method changes or ends its composition, so the placeholder hides
@@ -33,6 +37,27 @@ final class QueryFieldEditor: NSTextView {
     override func unmarkText() {
         super.unmarkText()
         onCompositionChange?(string)
+    }
+
+    /// Keeps the insertion caret hidden whenever the field is read-only or
+    /// keyboard focus is outside the text input, restoring the system accent caret otherwise.
+    func syncReadOnlyAppearance() {
+        let hide = isLocked() || isCursorHidden()
+        let target: NSColor = hide ? .clear : .textInsertionPointColor
+        if insertionPointColor != target {
+            insertionPointColor = target
+        }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        syncReadOnlyAppearance()
+        return ok
+    }
+
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        if isLocked() || isCursorHidden() { return }
+        super.drawInsertionPoint(in: rect, color: color, turnedOn: flag)
     }
 
     override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
@@ -131,6 +156,9 @@ struct QueryField: NSViewRepresentable {
     func updateNSView(_ field: QueryTextField, context: Context) {
         if field.accessibilityPlaceholderValue() != placeholder {
             field.setAccessibilityPlaceholderValue(placeholder)
+        }
+        if let queryEditor = field.currentEditor() as? QueryFieldEditor {
+            queryEditor.syncReadOnlyAppearance()
         }
         // Don't touch the text while an input method is composing in it.
         if let editor = field.currentEditor() as? NSTextView, editor.hasMarkedText() { return }

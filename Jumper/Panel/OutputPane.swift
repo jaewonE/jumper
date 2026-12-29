@@ -54,7 +54,16 @@ struct OutputPane: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 4)
             }
-            if !output.lines.isEmpty { lines }
+            if !output.lines.isEmpty {
+                lines
+            } else if let empty = output.emptyMessage, !empty.isEmpty, !hasError {
+                Text(empty)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 6)
+            }
             if let error = output.error, !error.isEmpty {
                 ScrollView {
                     Text(Self.ending(of: error))

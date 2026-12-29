@@ -34,6 +34,10 @@ enum Metrics {
     static let gridColumnGap: CGFloat = 6
     static let gridIconSize: CGFloat = 52
 
+    static let alertHeight: CGFloat = 34
+    static let actionStripHeight: CGFloat = 30
+    static let firstScreenSectionGap: CGFloat = 10
+
     /// A list of `rows` rows of `rowHeight`, with the gutter above and below.
     static func listHeight(rows: Int, rowHeight: CGFloat) -> CGFloat {
         guard rows > 0 else { return gutter * 2 }
@@ -45,12 +49,12 @@ enum Metrics {
         return gutter * 2 + gridRow * CGFloat(rows) + gridRowGap * CGFloat(rows - 1)
     }
 
-    /// Whole grid rows that fit inside `availableHeight`, keeping at least
-    /// `gridMinVisibleRows` rows when that many exist.
+    /// Whole grid rows that fit inside `availableHeight`, shrinking to 1 row
+    /// when space is tight (e.g. alert + action strip on a short screen).
     static func fittingGridRows(totalRows: Int, availableHeight: CGFloat, maxRows: Int = gridVisibleRows) -> Int {
         guard totalRows > 0 else { return 0 }
         let cap = min(totalRows, maxRows)
-        let floor = min(totalRows, gridMinVisibleRows)
+        let floor = min(totalRows, availableHeight >= gridHeight(rows: gridMinVisibleRows) ? gridMinVisibleRows : 1)
         for rows in stride(from: cap, through: floor, by: -1) {
             if gridHeight(rows: rows) <= availableHeight { return rows }
         }
@@ -120,6 +124,32 @@ enum Tint {
 
     static let launcherError = Color(nsColor: error(lightOpacity: 0.85))
     static let settingsError = Color(nsColor: error(lightOpacity: 1))
+
+    /// Alert banner fills & borders tuned for both light and dark glass.
+    static let alertFailureFill = adaptive { dark in
+        dark ? NSColor(srgbRed: 1.0, green: 0.34, blue: 0.34, alpha: 0.24)
+             : NSColor.systemRed.withAlphaComponent(0.14)
+    }
+    static let alertFailureEdge = adaptive { dark in
+        dark ? NSColor(srgbRed: 1.0, green: 0.48, blue: 0.48, alpha: 0.38)
+             : NSColor.systemRed.withAlphaComponent(0.24)
+    }
+    static let alertFailureFocus = adaptive { dark in
+        dark ? NSColor(srgbRed: 1.0, green: 0.54, blue: 0.54, alpha: 0.85)
+             : NSColor.systemRed.withAlphaComponent(0.65)
+    }
+    static let alertSuccessFill = adaptive { dark in
+        dark ? NSColor(srgbRed: 0.28, green: 0.60, blue: 1.0, alpha: 0.24)
+             : NSColor.systemBlue.withAlphaComponent(0.14)
+    }
+    static let alertSuccessEdge = adaptive { dark in
+        dark ? NSColor(srgbRed: 0.46, green: 0.72, blue: 1.0, alpha: 0.38)
+             : NSColor.systemBlue.withAlphaComponent(0.24)
+    }
+    static let alertSuccessFocus = adaptive { dark in
+        dark ? NSColor(srgbRed: 0.52, green: 0.78, blue: 1.0, alpha: 0.85)
+             : NSColor.systemBlue.withAlphaComponent(0.65)
+    }
 
     /// Glass for floating windows. The HUD glass turns muddy over light
     /// windows, so light mode uses the popover glass.

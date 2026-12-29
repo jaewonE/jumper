@@ -45,6 +45,7 @@ struct SettingsShell: View {
         switch navigation.section {
         case .general: GeneralPage(controller: controller, coordinator: coordinator)
         case .actions: ActionsPage(controller: controller, navigation: navigation)
+        case .routines: RoutinesPage(controller: controller, navigation: navigation)
         case .ai: AIPage(controller: controller)
         case .about: AboutPage()
         }
@@ -187,7 +188,7 @@ struct AboutPage: View {
             }
             Panel {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L("A launcher for apps, web search and your own script actions."))
+                    Text(L("A launcher for apps, web search, script actions, and routines."))
                     Group {
                         Text(L("License: GNU General Public License v3.0 or later. This program comes with ABSOLUTELY NO WARRANTY."))
                         Text(L("Uses HotKey by Sam Soffes (MIT License)."))

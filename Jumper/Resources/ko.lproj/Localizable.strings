@@ -1,33 +1,55 @@
 /* Jumper, Korean. Keys are the English text. */
 
 /* Launcher */
-"Search apps and actions" = "앱과 액션 검색";
+"Search apps, actions, and routines" = "앱, 액션, 루틴 검색";
 "Describe the action to make…" = "만들 액션을 설명하세요…";
+"Describe the routine to make…" = "만들 루틴을 설명하세요…";
+"Describe an action or routine to make…" = "만들 액션이나 루틴을 설명하세요…";
 "Press Enter to run" = "Enter를 눌러 실행";
 "Input (optional)…" = "입력 (선택)…";
 "Input…" = "입력…";
 "Running…" = "실행 중…";
-"Making the action…" = "액션 만드는 중…";
+"Running again…" = "다시 실행 중…";
 "Checking the code…" = "코드 확인 중…";
 "Fixing the code…" = "코드 고치는 중…";
+"Fixing a runtime error… (retry 1/1)" = "실행 에러가 나서 코드를 고치는 중… (재시도 1/1)";
 "Saving…" = "등록 중…";
 "Copied" = "복사됨";
 "Click to copy" = "클릭하면 복사";
 "Search the web for “%@”" = "웹에서 “%@” 검색";
 "Application" = "앱";
 "Action" = "액션";
+"Routine" = "루틴";
 "Default browser" = "기본 브라우저";
-"Make a new action with %@" = "%@(으)로 새 액션 만들기";
-"Make a new action with AI" = "AI로 새 액션 만들기";
+"Make a new action or routine with %@" = "%@(으)로 새 액션·루틴 만들기";
+"Make a new action or routine with AI" = "AI로 새 액션·루틴 만들기";
 "Open AI Settings" = "AI 설정 열기";
 "Open Settings" = "설정 열기";
 "The script is missing." = "스크립트 파일이 없습니다.";
+"No output." = "출력 없음";
+"Not run yet." = "아직 실행하지 않았습니다";
+"Not run yet" = "아직 실행 안 함";
+"Ran %@" = "%@ 실행";
+"Next %@" = "다음 %@";
+"Next tomorrow %@" = "다음 내일 %@";
+"Paused" = "예약 꺼짐";
+"No schedule" = "주기 없음";
+"Runs %@ · Next %@" = "%1$@에 실행 · 다음 %2$@";
+"Schedule: %@ (paused)" = "%@ (예약 꺼짐)";
+"No schedule. Pick one in Settings → Routines." = "주기 없음 · 설정 → 루틴에서 주기를 고르세요.";
+"Fixed after one retry." = "한 번 고친 뒤 성공했습니다";
+"Retried once, but it still failed." = "한 번 다시 시도했지만 실패했습니다";
+"Retry failed: %@" = "재시도에 실패했습니다: %@";
+"Could not save the fixed script: %@" = "고친 스크립트를 저장하지 못했습니다: %@";
 
 /* Key hints */
 "open" = "열기";
 "run" = "실행";
+"view result" = "결과 보기";
+"rerun" = "재실행";
+"Run again" = "재실행";
 "search" = "검색";
-"action" = "액션";
+"select" = "선택";
 "web" = "웹 검색";
 "make" = "만들기";
 "back" = "뒤로";
@@ -35,6 +57,7 @@
 "copy" = "복사";
 "copy all" = "모두 복사";
 "settings" = "설정";
+"Dismiss" = "닫기";
 
 /* Running */
 "Exited with code %d." = "종료 코드 %d로 끝났습니다.";
@@ -68,7 +91,8 @@
 
 /* Actions store */
 "The name is empty." = "이름이 비어 있습니다.";
-"An action named “%@” already exists." = "“%@” 이름의 액션이 이미 있습니다.";
+"The name “%@” is already in use." = "“%@” 이름은 이미 사용 중입니다.";
+"“%@” is already in use, so it was created as “%@”." = "“%1$@”는 이미 있는 이름이어서 “%2$@”으로 만들었습니다.";
 "“make” is built in and cannot be changed." = "“make”는 내장 액션이라 바꿀 수 없습니다.";
 
 /* Menu bar */
@@ -82,6 +106,7 @@
 "General" = "일반";
 "Language" = "언어";
 "Actions" = "액션";
+"Routines" = "루틴";
 "About" = "정보";
 "AI" = "AI";
 "Show icon in menu bar" = "메뉴 막대에 아이콘 표시";
@@ -121,12 +146,49 @@
 "Delete" = "삭제";
 "The action folder and its script are removed." = "액션 폴더와 스크립트를 지웁니다.";
 "The action is removed. Your script file is left where it is." = "액션만 지우고, 스크립트 파일은 그대로 둡니다.";
+"The routine folder and its script are removed." = "루틴 폴더와 스크립트를 지웁니다.";
+"The routine is removed. Your script file is left where it is." = "루틴만 지우고, 스크립트 파일은 그대로 둡니다.";
+
+/* Settings → Routines */
+"Missed runs" = "놓친 실행";
+"Run once" = "한 번 실행";
+"Skip" = "건너뛰기";
+"Routines only run while Jumper is open. Turn on Launch at login so they keep running after a restart." = "Jumper가 켜져 있어야 루틴이 실행됩니다. 재시동 뒤에도 실행되도록 로그인 시 실행을 켜세요.";
+"Turn on" = "켜기";
+"No routines yet. Describe one below, use make, or add a script file." = "아직 루틴이 없습니다. 아래에서 설명하거나, make를 쓰거나, 스크립트 파일을 추가하세요.";
+"Open routines folder" = "루틴 폴더 열기";
+"Uses %@ (Settings → AI). New routines run once and enable scheduling if they succeed." = "%@를 씁니다(설정 → AI). 새 루틴은 한 번 실행해 성공하면 예약을 켭니다.";
+"Uses %@ (Settings → AI). Auto-run is off, so new routines are saved paused without running." = "%@를 씁니다(설정 → AI). 만든 뒤 자동 실행이 꺼져 있어 실행하지 않고 예약 꺼짐 상태로 저장합니다.";
+"Choose an AI provider in Settings → AI first." = "먼저 설정 → AI에서 AI 공급자를 고르세요.";
+"Run mode" = "실행 방식";
+"Schedule" = "주기";
+"After last run" = "마지막 실행 이후";
+"Pick a schedule to enable automatic runs." = "주기를 고르면 예약을 켤 수 있습니다.";
+"Repeat" = "주기";
+"Every day" = "매일";
+"Every N days" = "N일마다";
+"Weekly" = "매주";
+"Monthly" = "매월";
+"Yearly" = "매년";
+"%d days" = "%d일";
+"Weekday" = "요일";
+"Month" = "월";
+"Day" = "일";
+"Day %d" = "%d일";
+"Time" = "시각";
+"Hour" = "시";
+"Minute" = "분";
+"Interval" = "간격";
+"d" = "일";
+"h" = "시간";
+"min" = "분";
+"Run now" = "지금 실행";
 "Model" = "모델";
-"Run actions right after make" = "만든 뒤 자동 실행";
-"A new action runs once, with no input, before you have read its code. Turn this off to read it first." = "새 액션은 코드를 보기 전에 입력 없이 한 번 실행됩니다. 먼저 코드를 보려면 끄세요.";
+"Run right after make" = "만든 뒤 자동 실행";
+"A new action or routine runs once, with no input, before you have read its code. Turn this off to read it first." = "새 액션이나 루틴은 코드를 보기 전에 입력 없이 한 번 실행됩니다. 먼저 코드를 보려면 끄세요.";
 "Find on PATH" = "PATH에서 찾기";
 "Version %@" = "버전 %@";
-"A launcher for apps, web search and your own script actions." = "앱 검색, 웹 검색, 직접 만든 스크립트 액션을 위한 런처입니다.";
+"A launcher for apps, web search, script actions, and routines." = "앱 검색, 웹 검색, 직접 만든 스크립트 액션과 루틴을 위한 런처입니다.";
 "License: GNU General Public License v3.0 or later. This program comes with ABSOLUTELY NO WARRANTY." = "라이선스: GNU General Public License v3.0 이상. 이 프로그램은 어떠한 보증도 하지 않습니다.";
 "Source code" = "소스 코드";
 "License" = "라이선스";
@@ -158,7 +220,7 @@
 "Choose an AI provider in Settings → AI first. Actions made here are saved but not run." = "먼저 설정 → AI에서 AI 공급자를 고르세요. 여기서 만든 액션은 등록만 하고 실행하지 않습니다.";
 
 /* Settings → AI */
-"make writes actions with one of these command line tools, using your own account. Nothing here runs until you choose it on this page." = "make는 아래 명령줄 도구 중 하나로, 내 계정을 써서 액션을 만듭니다. 이 화면에서 고르기 전에는 아무것도 실행하지 않습니다.";
+"make writes actions and routines with one of these command line tools, using your own account. Nothing here runs until you choose it on this page." = "make는 아래 명령줄 도구 중 하나로, 내 계정을 써서 액션과 루틴을 만듭니다. 이 화면에서 고르기 전에는 아무것도 실행하지 않습니다.";
 "Python" = "Python";
 "Path to python3" = "python3 경로";
 "Choose…" = "선택…";
@@ -166,7 +228,7 @@
 "Not checked yet." = "아직 확인하지 않았습니다.";
 "Checking…" = "확인 중…";
 "Python %@ works." = "Python %@이(가) 실행됩니다.";
-"Used to check scripts that make writes in Python, and to run Python actions." = "make가 쓴 Python 스크립트를 검사하고 Python 액션을 실행할 때 씁니다.";
+"Used to check scripts that make writes in Python, and to run Python actions and routines." = "make가 쓴 Python 스크립트를 검사하고 Python 액션과 루틴을 실행할 때 씁니다.";
 "No Python was found. Install Python 3 or choose it." = "Python을 찾지 못했습니다. Python 3를 설치하거나 직접 고르세요.";
 "Choose a python3 executable." = "python3 실행 파일을 고르세요.";
 "No file at %@." = "%@에 파일이 없습니다.";
@@ -199,10 +261,52 @@
 "Added" = "등록됨";
 
 /* Action folders that are not shown */
-"Not shown" = "표시하지 않는 액션";
+"Not shown" = "표시하지 않음";
 "action.json is missing or cannot be read." = "action.json이 없거나 읽을 수 없습니다.";
 "action.json is not valid JSON." = "action.json이 올바른 JSON이 아닙니다.";
+"routine.json is missing or cannot be read." = "routine.json이 없거나 읽을 수 없습니다.";
+"routine.json is not valid JSON." = "routine.json이 올바른 JSON이 아닙니다.";
 "“%@” is missing." = "“%@” 항목이 없습니다.";
 "“%@” has the wrong type." = "“%@” 항목의 형식이 틀렸습니다.";
 "“%@” has an unknown value." = "“%@” 항목의 값을 알 수 없습니다.";
 "Hidden: folder “%@” already uses the name “%@”." = "숨김: “%1$@” 폴더가 이미 “%2$@” 이름을 쓰고 있습니다.";
+"Hidden: action “%@” already uses the name “%@”." = "숨김: “%1$@” 액션이 이미 “%2$@” 이름을 쓰고 있습니다.";
+
+/* Routine schedules */
+"Every day at %@" = "매일 %@";
+"Every %d days at %@" = "%1$d일마다 %2$@";
+"Every %@ at %@" = "매주 %1$@ %2$@";
+"Monthly on day %d at %@" = "매월 %1$d일 %2$@";
+"Every year on %@ %d at %@" = "매년 %1$@ %2$d일 %3$@";
+"%@ after the last run" = "마지막 실행 후 %@";
+"Sunday" = "일요일";
+"Monday" = "월요일";
+"Tuesday" = "화요일";
+"Wednesday" = "수요일";
+"Thursday" = "목요일";
+"Friday" = "금요일";
+"Saturday" = "토요일";
+"Jan" = "1월";
+"Feb" = "2월";
+"Mar" = "3월";
+"Apr" = "4월";
+"May" = "5월";
+"Jun" = "6월";
+"Jul" = "7월";
+"Aug" = "8월";
+"Sep" = "9월";
+"Oct" = "10월";
+"Nov" = "11월";
+"Dec" = "12월";
+"%d d" = "%d일";
+"%d h" = "%d시간";
+"%d min" = "%d분";
+
+/* Routine alerts */
+"%@: “%@” routine failed." = "%1$@에 %2$@ 루틴에서 에러가 발생했습니다.";
+"%@: “%@” and 1 other routine failed." = "%1$@에 %2$@ 외 1개의 루틴에서 에러가 발생했습니다.";
+"%@: “%@” and %d other routines failed." = "%1$@에 %2$@ 외 %3$d개의 루틴에서 에러가 발생했습니다.";
+"%@: “%@” routine succeeded." = "%1$@에 %2$@ 루틴 실행이 성공하였습니다.";
+"%@: “%@” routine ran %d times." = "%1$@ %2$@ 루틴을 총 %3$d번 수행했습니다.";
+"%@: “%@” and 1 other routine ran %d times." = "%1$@ %2$@ 외 1개의 루틴을 총 %3$d번 수행했습니다.";
+"%@: “%@” and %d other routines ran %d times." = "%1$@ %2$@ 외 %3$d개의 루틴을 총 %4$d번 수행했습니다.";

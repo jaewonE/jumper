@@ -379,4 +379,111 @@ final class LauncherStateTests: XCTestCase {
         XCTAssertEqual(s.query, "calc")
         XCTAssertEqual(s.selectedItem, .app(calculator))
     }
+
+    // MARK: - Routine search, result view, keys, and retry progress
+
+    private func makeRoutineState() -> (LauncherState, Action) {
+        let routine = Action(
+            id: "routine/fx",
+            kind: .routine,
+            manifest: ActionManifest(
+                name: "fx",
+                description: "Exchange rate",
+                input: .none,
+                runner: .bash,
+                entry: "main.sh",
+                schedule: .daily(time: ClockTime(hour: 9, minute: 0)!)
+            ),
+            directory: URL(fileURLWithPath: "/tmp/jumper-test-routines/fx")
+        )
+        let actions = [Action.make, youtube, routine]
+        let state = LauncherState(
+            search: { q in
+                let candidates: [SearchCandidate<ResultItem>] = actions.map {
+                    SearchCandidate(item: .action($0), names: [$0.name], usage: UsageStats())
+                }
+                var items = SearchRanker.rank(q, candidates).map(\.item)
+                items.append(.web(q))
+                return items
+            },
+            actions: { actions }
+        )
+        return (state, routine)
+    }
+
+    func testRoutineEnterAndTabOpenLastResultAndKeysWork() {
+        var (s, routine) = makeRoutineState()
+
+        // Enter on routine in search results opens last result instead of running.
+        s.setQuery("fx")
+        XCTAssertEqual(s.selectedItem, .action(routine))
+        XCTAssertEqual(s.handle(.commandEnter), [.webSearch("fx"), .close], "⌘ Enter in search is still web search")
+        XCTAssertEqual(s.handle(.enter), [.openRoutine(routine)])
+        XCTAssertEqual(s.pinned, routine)
+        XCTAssertTrue(s.isFieldReadOnly)
+
+        // Never run yet -> grey placeholder, Enter does nothing.
+        s.showRoutineOutput(routine, saved: nil)
+        XCTAssertEqual(s.phase, .output)
+        XCTAssertEqual(s.output?.emptyMessage, L("Not run yet."))
+        XCTAssertEqual(s.handle(.enter), [], "Enter on routine with no lines does nothing")
+
+        // Backspace returns to search with routine name; Tab opens routine result too.
+        XCTAssertEqual(s.handle(.backspaceOnEmpty), [])
+        XCTAssertNil(s.pinned)
+        XCTAssertEqual(s.query, "fx")
+        XCTAssertEqual(s.handle(.tab), [.openRoutine(routine)])
+
+        // Saved output with lines: Enter copies selected line; ⌘ Enter reruns.
+        let now = Date()
+        let saved = RoutineOutput(stdout: "1 USD = 1,382.50 KRW\nEUR\n", stderr: "", error: nil,
+                                  startedAt: now, finishedAt: now, succeeded: true)
+        s.showRoutineOutput(routine, saved: saved)
+        XCTAssertEqual(s.output?.lines, ["1 USD = 1,382.50 KRW", "EUR"])
+        XCTAssertEqual(s.handle(.enter), [.copy("1 USD = 1,382.50 KRW")])
+        XCTAssertEqual(s.handle(.commandEnter), [.run(routine, input: nil)])
+        XCTAssertEqual(s.phase, .running)
+
+        // Rerun with empty output keeps window open and shows "No output.".
+        let afterSilent = s.runFinished(routine, outcome: ActionOutcome(kind: .success, output: "", errorOutput: ""))
+        XCTAssertEqual(afterSilent, [], "Silent routine rerun must not close the window")
+        XCTAssertEqual(s.phase, .output)
+        XCTAssertEqual(s.output?.emptyMessage, L("No output."))
+
+        // Esc on routine result returns to empty search.
+        XCTAssertEqual(s.handle(.escape), [])
+        XCTAssertNil(s.pinned)
+        XCTAssertEqual(s.query, "")
+        XCTAssertEqual(s.phase, .search)
+    }
+
+    func testRoutineRunningAndCancelRestoresSavedResult() {
+        var (s, routine) = makeRoutineState()
+        s.routineRunning(routine)
+        XCTAssertEqual(s.phase, .running)
+        XCTAssertEqual(s.pinned, routine)
+        XCTAssertTrue(s.isFieldReadOnly)
+        XCTAssertEqual(s.handle(.escape), [.cancel])
+
+        let fx = s.runFinished(routine, outcome: ActionOutcome(kind: .cancelled, output: "", errorOutput: ""))
+        XCTAssertEqual(fx, [.openRoutine(routine)], "Cancelling a routine run restores its previous saved result")
+    }
+
+    func testMakeRetryStageKeepsWindowOpenAndSurvivesReopen() {
+        var s = makeState()
+        s.setQuery("make")
+        _ = s.handle(.tab)
+        s.setQuery("daily fx")
+        _ = s.handle(.enter)
+        s.makeProgress(.fixingRuntime(errorLine: "KeyError: 'rates'"))
+        XCTAssertEqual(s.phase, .making(.fixingRuntime(errorLine: "KeyError: 'rates'")))
+        XCTAssertTrue(s.keepsWindowOpen)
+        XCTAssertTrue(s.isFieldReadOnly)
+
+        // Hide and reopen keeps the retry progress intact.
+        s.didHide()
+        s.prepareForShow()
+        XCTAssertEqual(s.phase, .making(.fixingRuntime(errorLine: "KeyError: 'rates'")))
+        XCTAssertEqual(s.handle(.escape), [.cancel])
+    }
 }

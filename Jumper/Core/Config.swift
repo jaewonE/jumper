@@ -45,6 +45,12 @@ enum PanelPlacement: String, Codable, CaseIterable {
     case lastPosition
 }
 
+/// What to do when a scheduled routine's fire time passed by more than 5 minutes.
+enum MissedRoutinePolicy: String, Codable, CaseIterable {
+    case runOnce
+    case skip
+}
+
 /// Top-left anchor of the launcher window in AppKit screen coordinates
 /// (left `x` and `top` edge).
 struct PanelPosition: Codable, Equatable {
@@ -119,13 +125,15 @@ struct JumperConfig: Codable, Equatable {
     var panelPlacement: PanelPlacement = .topCenter
     /// Last closed position of the launcher, remembered in either mode.
     var lastPanelPosition: PanelPosition?
+    /// How missed scheduled routines are handled.
+    var missedRoutines: MissedRoutinePolicy = .runOnce
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
         case hotkey, searchURL, autoRunAfterMake, showMenuBarIcon, showAppGrid, pythonPath
         case aiProvider, providers, installedDefaults, aiCardDismissed, language
-        case panelPlacement, lastPanelPosition
+        case panelPlacement, lastPanelPosition, missedRoutines
     }
 
     /// Keys of the versions before Settings → AI, read once to carry the
@@ -155,6 +163,7 @@ struct JumperConfig: Codable, Equatable {
         language = value(.language, d.language)
         panelPlacement = value(.panelPlacement, d.panelPlacement)
         lastPanelPosition = (try? c.decodeIfPresent(PanelPosition.self, forKey: .lastPanelPosition)) ?? nil
+        missedRoutines = value(.missedRoutines, d.missedRoutines)
 
         if !c.contains(.aiProvider), let legacy = try? decoder.container(keyedBy: LegacyKeys.self) {
             let model = (try? legacy.decodeIfPresent(String.self, forKey: .claudeModel)) ?? nil
@@ -219,6 +228,9 @@ struct JumperConfig: Codable, Equatable {
             guard let dict = v as? [String: Any],
                   let x = dict["x"], isNumber(x),
                   let top = dict["top"], isNumber(top) else { return false }
+        }
+        if let v = object["missedRoutines"] {
+            guard let s = v as? String, MissedRoutinePolicy(rawValue: s) != nil else { return false }
         }
         if let v = object["installedDefaults"], !(v is [String]) { return false }
         if let v = object["providers"] {

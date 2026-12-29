@@ -19,6 +19,17 @@ struct ProcessResult: Equatable {
     var succeeded: Bool { ending == .exited(0) }
 }
 
+extension ProcessResult.Ending {
+    /// Whether a newly generated script failing with this ending should be retried once with AI.
+    var isRetryableRuntimeError: Bool {
+        switch self {
+        case .exited(let code): return code != 0
+        case .signaled, .timedOut, .outputLimit: return true
+        case .cancelled, .launchFailed: return false
+        }
+    }
+}
+
 /// Runs a program in its own process group, so a timeout or Esc ends the
 /// whole tree it started. Arguments go to the program as they are: nothing
 /// is put together as a shell string.
@@ -30,12 +41,22 @@ final class ProcessRunner: @unchecked Sendable {
         var environment: [String: String] = ProcessRunner.defaultEnvironment()
         var timeout: TimeInterval = 30
         var outputLimit: Int = 1 << 20
+        /// Scheduled background runs use longer poll intervals (250 ms) and `.utility` QoS.
+        var background: Bool = false
     }
 
     private let lock = NSLock()
     private var cancelRequested = false
+    private let uptime: () -> TimeInterval
 
-    init() {}
+    /// Monotonic uptime excluding system sleep (`CLOCK_UPTIME_RAW`).
+    static func systemUptime() -> TimeInterval {
+        TimeInterval(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1_000_000_000
+    }
+
+    init(uptime: @escaping () -> TimeInterval = ProcessRunner.systemUptime) {
+        self.uptime = uptime
+    }
 
     /// Asks a running `run` to stop. Safe from any thread.
     func cancel() {
@@ -118,17 +139,19 @@ final class ProcessRunner: @unchecked Sendable {
 
         var out = Data(), err = Data()
         var openFDs: [Int32] = [outPipe[0], errPipe[0]]
-        let start = Date()
+        let start = uptime()
         var exitStatus: Int32?
-        var exitedAt: Date?
+        var exitedAt: TimeInterval?
         var forcedEnding: ProcessResult.Ending?
         var buffer = [UInt8](repeating: 0, count: 65536)
+        let pollTimeoutMs: Int32 = request.background ? 250 : 20
+        let idleSleepUs: useconds_t = request.background ? 250_000 : 10_000
 
         func killGroup() {
             killpg(pid, SIGTERM)
             kill(pid, SIGTERM)
-            let deadline = Date().addingTimeInterval(1)
-            while Date() < deadline {
+            let deadline = uptime() + 1
+            while uptime() < deadline {
                 var status: Int32 = 0
                 if waitpid(pid, &status, WNOHANG) == pid { exitStatus = status; break }
                 usleep(20_000)
@@ -142,27 +165,27 @@ final class ProcessRunner: @unchecked Sendable {
                 var status: Int32 = 0
                 if waitpid(pid, &status, WNOHANG) == pid {
                     exitStatus = status
-                    exitedAt = Date()
+                    exitedAt = uptime()
                 }
             }
             if forcedEnding == nil {
                 if isCancelled { forcedEnding = .cancelled }
-                else if Date().timeIntervalSince(start) > request.timeout { forcedEnding = .timedOut }
+                else if uptime() - start > request.timeout { forcedEnding = .timedOut }
                 else if out.count + err.count > request.outputLimit { forcedEnding = .outputLimit }
                 if forcedEnding != nil { killGroup() }
             }
             // Pipes left open by something the script put in the background
             // do not hold up the result for long.
             if openFDs.isEmpty { if exitStatus != nil { break } }
-            if let exitedAt, Date().timeIntervalSince(exitedAt) > 0.3 { break }
+            if let exitedAt, uptime() - exitedAt > 0.3 { break }
             if forcedEnding != nil, exitStatus != nil { break }
 
             if openFDs.isEmpty {
-                usleep(10_000)
+                usleep(idleSleepUs)
                 continue
             }
             var pfds = openFDs.map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
-            _ = poll(&pfds, nfds_t(pfds.count), 20)
+            _ = poll(&pfds, nfds_t(pfds.count), pollTimeoutMs)
             for p in pfds where p.revents != 0 {
                 let n = read(p.fd, &buffer, buffer.count)
                 if n > 0 {
@@ -199,7 +222,7 @@ final class ProcessRunner: @unchecked Sendable {
         await withTaskCancellationHandler {
             await withCheckedContinuation { (cont: CheckedContinuation<ProcessResult, Never>) in
                 let thread = Thread { cont.resume(returning: self.runSync(request)) }
-                thread.qualityOfService = .userInitiated
+                thread.qualityOfService = request.background ? .utility : .userInitiated
                 thread.start()
             }
         } onCancel: {

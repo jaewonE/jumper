@@ -25,6 +25,7 @@ final class LauncherPanel: NSPanel {
         wireEditor()
         controller.isPanelVisible = { [weak self] in self?.isShown ?? false }
         controller.closePanel = { [weak self] in self?.hidePanel() }
+        controller.refocusQuery = { [weak self] in self?.focusQuery(selectingAll: false) }
         controller.panelDidChangeContent = { [weak self] in
             // During and after `make`, stay above whatever the new action opened.
             guard let self, self.isShown, self.controller.keepsWindowOpen else { return }
@@ -71,7 +72,8 @@ final class LauncherPanel: NSPanel {
 
     private func wireEditor() {
         editor.isFieldEditor = true
-        editor.isLocked = { [weak controller] in controller?.state.isBusy ?? false }
+        editor.isLocked = { [weak controller] in controller?.state.isFieldReadOnly ?? false }
+        editor.isCursorHidden = { [weak controller] in controller?.state.isCursorHidden ?? false }
         editor.onCompositionChange = { [weak controller] text in
             controller?.textChanged(QueryText.value(text))
         }
@@ -99,6 +101,7 @@ final class LauncherPanel: NSPanel {
         makeKeyAndOrderFront(nil)
         animator.open()
         focusQuery(selectingAll: true)
+        controller.didShow()
     }
 
     func hidePanel() {

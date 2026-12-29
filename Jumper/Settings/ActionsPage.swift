@@ -26,7 +26,7 @@ struct ActionsPage: View {
 
     private var hidden: [ActionProblem] {
         _ = controller.actionsVersion
-        return controller.store.problems
+        return controller.store.problems(for: .action)
     }
 
     var body: some View {
@@ -47,7 +47,7 @@ struct ActionsPage: View {
                             )
                             if openID == action.id {
                                 // Kept across saves, so an open icon popover stays open.
-                                ActionEditor(action: action, controller: controller) { openID = nil }
+                                ActionEditor(action: action, controller: controller, navigation: navigation) { openID = nil }
                                     .id(action.id)
                             }
                         }
@@ -185,7 +185,7 @@ final class SettingsMake: ObservableObject {
         let maker = ActionMaker(store: controller.store, config: controller.config)
         Task {
             do {
-                let result = try await maker.make(prompt: text) { stage in
+                let result = try await maker.make(prompt: text, mode: .actionOnly) { stage in
                     Task { @MainActor [weak self] in if self?.busy == true { self?.status = stage.label } }
                 }
                 controller.rememberModel(result.modelID)
@@ -254,14 +254,17 @@ private struct ActionLine: View {
 private struct ActionEditor: View {
     let action: Action
     @ObservedObject var controller: LauncherController
+    @ObservedObject var navigation: SettingsNavigation
     let onDeleted: () -> Void
 
     @State private var name = ""
+    @State private var nameProblem: String?
     @State private var input = ActionManifest.Input.optional
     @State private var seconds = ActionManifest.defaultTimeout
     @State private var saveProblem: String?
     @State private var askDelete = false
     @State private var picking = false
+    @State private var loadedFields = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -280,8 +283,22 @@ private struct ActionEditor: View {
                     }
                 }
             }
-            field(L("Name")) {
-                TextField(L("Name"), text: $name).textFieldStyle(.roundedBorder).labelsHidden().onSubmit(save)
+            HStack(alignment: .firstTextBaseline) {
+                Text(L("Name")).frame(width: 90, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    TextField(L("Name"), text: $name)
+                        .textFieldStyle(.roundedBorder)
+                        .labelsHidden()
+                        .onSubmit { _ = saveName() }
+                        .onChange(of: name) { _, new in
+                            if new.trimmingCharacters(in: .whitespacesAndNewlines) == action.name {
+                                nameProblem = nil
+                            }
+                        }
+                    if let nameProblem {
+                        Footnote(text: nameProblem, color: Tint.settingsError)
+                    }
+                }
             }
             field(L("Text input")) {
                 Picker(L("Text input"), selection: $input) {
@@ -291,13 +308,13 @@ private struct ActionEditor: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
-                .onChange(of: input) { _, _ in save() }
+                .onChange(of: input) { _, _ in if loadedFields { saveSettings() } }
             }
             field(L("Time limit")) {
                 Stepper(value: $seconds, in: 1...3600, step: 5) {
                     Text(L("%d seconds", seconds)).monospacedDigit()
                 }
-                .onChange(of: seconds) { _, _ in save() }
+                .onChange(of: seconds) { _, _ in if loadedFields { saveSettings() } }
             }
             if let entry = action.entryURL {
                 Text(verbatim: entry.path)
@@ -323,10 +340,31 @@ private struct ActionEditor: View {
         .padding(12)
         .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: Metrics.boxCorner))
         .onAppear(perform: loadFields)
-        .onChange(of: action.manifest.name) { _, new in name = new }
-        .onChange(of: action.manifest.input) { _, new in input = new }
-        .onChange(of: action.manifest.timeout) { _, new in seconds = new ?? ActionManifest.defaultTimeout }
-        .onDisappear(perform: save)
+        .onChange(of: action.manifest.name) { _, new in
+            name = new
+            nameProblem = nil
+        }
+        .onChange(of: action.manifest.input) { _, new in
+            loadedFields = false
+            input = new
+            loadedFields = true
+        }
+        .onChange(of: action.manifest.timeout) { _, new in
+            loadedFields = false
+            seconds = new ?? ActionManifest.defaultTimeout
+            loadedFields = true
+        }
+        .onChange(of: navigation.closeCount) { _, _ in
+            saveSettings()
+            if !saveName() {
+                name = action.name
+                nameProblem = nil
+            }
+        }
+        .onDisappear {
+            saveSettings()
+            _ = saveName()
+        }
         .alert(L("Delete “%@”?", action.name), isPresented: $askDelete) {
             Button(L("Cancel"), role: .cancel) {}
             Button(L("Delete"), role: .destructive) {
@@ -342,9 +380,13 @@ private struct ActionEditor: View {
     }
 
     private func loadFields() {
+        loadedFields = false
         name = action.name
+        nameProblem = nil
+        saveProblem = nil
         input = action.manifest.input
         seconds = action.manifest.timeout ?? ActionManifest.defaultTimeout
+        loadedFields = true
     }
 
     private func field<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
@@ -354,15 +396,41 @@ private struct ActionEditor: View {
         }
     }
 
-    private func save() {
+    private func saveSettings() {
+        guard controller.store.item(id: action.id) != nil else { return }
         var m = action.manifest
-        m.name = name
         m.input = input
         m.timeout = seconds
         write(m)
     }
 
+    @discardableResult
+    private func saveName() -> Bool {
+        guard controller.store.item(id: action.id) != nil else { return true }
+        if name.trimmingCharacters(in: .whitespacesAndNewlines) == action.manifest.name {
+            name = action.name
+            nameProblem = nil
+            return true
+        }
+        var m = action.manifest
+        m.name = name
+        do {
+            try controller.store.update(action, with: m)
+            nameProblem = nil
+            saveProblem = nil
+            controller.actionsChanged()
+            return true
+        } catch let error as ActionStore.StoreError {
+            nameProblem = error.localizedDescription
+            return false
+        } catch {
+            saveProblem = error.localizedDescription
+            return false
+        }
+    }
+
     private func saveLook(icon: String?, color: String?) {
+        guard controller.store.item(id: action.id) != nil else { return }
         var m = action.manifest
         m.icon = icon
         m.color = color

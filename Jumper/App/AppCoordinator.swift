@@ -13,6 +13,8 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     private var settings: SettingsWindow?
     private var configWatch: AnyCancellable?
     private var languageWatch: AnyCancellable?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var notificationObservers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -23,9 +25,12 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
         controller = LauncherController()
         controller.installDefaultActions()
+        controller.scheduler.start()
+        observeSchedulerTriggers()
         panel = LauncherPanel(controller: controller)
         controller.openSettings = { [weak self] in self?.showSettings(section: nil) }
         controller.openAISettings = { [weak self] in self?.showSettings(section: .ai) }
+        controller.openRoutineSettings = { [weak self] id in self?.showSettings(section: .routines, routineID: id) }
 
         shortcut = GlobalShortcut(title: controller.config.hotkey) { [weak self] in self?.panel.toggle() }
         statusMenu = StatusMenu(handlers: .init(
@@ -62,6 +67,48 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         if panel?.isVisible == true { panel.rememberPosition() }
+        controller?.scheduler.stop()
+        for token in workspaceObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(token)
+        }
+        for token in notificationObservers {
+            NotificationCenter.default.removeObserver(token)
+        }
+        workspaceObservers.removeAll()
+        notificationObservers.removeAll()
+    }
+
+    private func observeSchedulerTriggers() {
+        let wake = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.controller?.scheduler.handleSystemWake()
+            }
+        }
+        workspaceObservers.append(wake)
+
+        let clock = NotificationCenter.default.addObserver(
+            forName: .NSSystemClockDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.controller?.scheduler.recalculate()
+            }
+        }
+        let tz = NotificationCenter.default.addObserver(
+            forName: .NSSystemTimeZoneDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.controller?.scheduler.recalculate()
+            }
+        }
+        notificationObservers.append(contentsOf: [clock, tz])
     }
 
     func changeShortcut(to title: String) {
@@ -71,10 +118,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
     var currentShortcutTitle: String { shortcut.current.title }
 
-    func showSettings(section: SettingsSection?) {
+    func showSettings(section: SettingsSection?, routineID: String? = nil) {
         panel.hidePanel()
         if settings == nil { settings = SettingsWindow(controller: controller, coordinator: self) }
-        settings?.present(section: section)
+        settings?.present(section: section, routineID: routineID)
     }
 
     private func applyDebugAppearance() {

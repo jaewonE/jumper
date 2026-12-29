@@ -21,13 +21,36 @@ struct OutputContent: Equatable {
     var lines: [String] = []
     /// An error message, with stderr if there was any.
     var error: String?
+    /// Grey status shown when a routine has no output or has never run.
+    var emptyMessage: String? = nil
 }
 
 /// Keys the state machine reacts to. Plain typing arrives as `setQuery`;
 /// Backspace only arrives here when the field is already empty.
 enum LauncherKey: Equatable {
-    case enter, commandEnter, tab, up, down, backspaceOnEmpty, escape
+    case enter, commandEnter, tab, up, down, left, right, backspaceOnEmpty, escape
     case copyAll
+}
+
+/// Which control on the empty first screen holds the keyboard selection.
+/// Text focus always stays in the query field; this only moves the selection highlight.
+enum FirstScreenFocus: Equatable {
+    case input
+    case alert
+    case action(Int)
+    case app(Int)
+}
+
+/// Snapshot of what the first screen is currently showing, kept in state so
+/// keyboard navigation stays UI-free and fully testable.
+struct FirstScreenContext: Equatable {
+    var alert: RoutineAlert? = nil
+    var actions: [Action] = []
+    var apps: [AppEntry] = []
+    var showsAppGrid: Bool = true
+    var gridColumns: Int = 6
+
+    var visibleApps: [AppEntry] { showsAppGrid ? apps : [] }
 }
 
 /// Things the state asks the app to do.
@@ -35,6 +58,9 @@ enum LauncherEffect: Equatable {
     case openApp(AppEntry)
     case webSearch(String)
     case run(Action, input: String?)
+    case openRoutine(Action)
+    case openAlert(RoutineAlert)
+    case dismissAlert(RoutineAlert)
     case make(prompt: String)
     case cancel
     case close
@@ -69,7 +95,15 @@ struct LauncherState {
     private(set) var stickyAfterMake = false
     /// Output arrived while the window was hidden; shown once on next open.
     private(set) var unseenOutput = false
+    /// Current keyboard selection on the empty first screen.
+    private(set) var focus: FirstScreenFocus = .input
+    /// Alert, action strip and app grid shown on the first screen.
+    private(set) var firstScreen = FirstScreenContext()
+    /// True once the current `firstScreen.alert` has actually appeared on screen.
+    private(set) var alertConsumed = false
 
+    /// Last selected action chip index, restored when moving up from the grid's first row.
+    private var lastActionIndex = 0
     /// Claude's answer, held while the new action runs.
     private var pendingAnswer: String?
     private var runningFromMake = false
@@ -93,23 +127,134 @@ struct LauncherState {
         }
     }
 
+    /// True when the query bar does not accept typed characters (busy, or viewing a routine).
+    var isFieldReadOnly: Bool {
+        isBusy || pinned?.isRoutine == true
+    }
+
+    /// True when the text insertion cursor should be hidden (read-only field, or
+    /// keyboard selection is on the alert, action strip, or app grid below the input).
+    var isCursorHidden: Bool {
+        isFieldReadOnly || (showsFirstScreen && focus != .input)
+    }
+
+    /// The empty first screen (no query, nothing pinned, not busy, no output).
+    var showsFirstScreen: Bool {
+        phase == .search && pinned == nil && query.isEmpty && output == nil
+    }
+
     /// The "F3 Settings" hint in the footer: only on the first screen,
     /// before anything is typed. Composing text counts as typed, since the
     /// query follows the field's marked text.
     var showsSettingsHint: Bool {
-        phase == .search && pinned == nil && query.isEmpty && output == nil
+        showsFirstScreen
     }
 
     /// The all-apps grid on the empty first screen. Shares the same rules
     /// as the settings hint; the user preference is checked by the view.
     var showsAppGrid: Bool {
-        showsSettingsHint
+        showsFirstScreen
+    }
+
+    /// Alert banner currently visible on screen:
+    /// - Failures show on the first screen and during search, hidden when pinned/running/making/output.
+    /// - Successes show only on the empty first screen and vanish permanently once typed.
+    var visibleAlert: RoutineAlert? {
+        guard let alert = firstScreen.alert else { return nil }
+        switch alert.kind {
+        case .failure:
+            return (phase == .search || phase == .candidates) && pinned == nil ? alert : nil
+        case .success:
+            return showsFirstScreen ? alert : nil
+        }
     }
 
     /// Whether losing focus should leave the window up.
     var keepsWindowOpen: Bool {
         if case .making = phase { return true }
         return runningFromMake || stickyAfterMake
+    }
+
+    // MARK: - First screen data
+
+    /// Updates the alert, action strip, and app grid snapshot. If the currently
+    /// focused item no longer exists, returns focus to `.input`.
+    mutating func updateFirstScreen(
+        alert: RoutineAlert? = nil,
+        keepAlert: Bool = true,
+        actions: [Action]? = nil,
+        apps: [AppEntry]? = nil,
+        showsAppGrid: Bool? = nil,
+        gridColumns: Int? = nil
+    ) {
+        if !keepAlert {
+            firstScreen.alert = alert
+            alertConsumed = false
+        }
+        if let actions { firstScreen.actions = actions }
+        if let apps { firstScreen.apps = apps }
+        if let showsAppGrid { firstScreen.showsAppGrid = showsAppGrid }
+        if let gridColumns { firstScreen.gridColumns = max(1, gridColumns) }
+        clampFocus()
+    }
+
+    /// Sets the alert snapshot once when the panel opens.
+    mutating func setAlert(_ alert: RoutineAlert?) {
+        firstScreen.alert = alert
+        alertConsumed = false
+        clampFocus()
+    }
+
+    /// Marks the currently visible alert as presented to the user (once per snapshot)
+    /// and returns the success snapshots that should now be consumed.
+    mutating func consumeVisibleAlertIfNeeded() -> [RoutineAlert.SuccessSnapshot] {
+        guard !alertConsumed, let alert = visibleAlert else { return [] }
+        alertConsumed = true
+        return alert.consumedSuccesses
+    }
+
+    /// Dismisses the currently shown alert (e.g. clicking X).
+    mutating func dismissAlert() -> [LauncherEffect] {
+        guard let alert = firstScreen.alert else { return [] }
+        firstScreen.alert = nil
+        if focus == .alert { focus = .input }
+        return alert.kind == .failure ? [.dismissAlert(alert)] : []
+    }
+
+    /// Activates an action from the first-screen action strip using the same
+    /// path as activating a search result.
+    mutating func activateFirstScreenAction(_ action: Action) -> [LauncherEffect] {
+        focus = .input
+        return activate(.action(action))
+    }
+
+    /// Opens the currently shown alert (clicking the alert body).
+    mutating func openAlert() -> [LauncherEffect] {
+        guard let alert = firstScreen.alert else { return [] }
+        focus = .input
+        if alert.kind == .success {
+            alertConsumed = true
+            firstScreen.alert = nil
+        }
+        return [.openAlert(alert)]
+    }
+
+    private mutating func clampFocus() {
+        if firstScreen.actions.isEmpty {
+            lastActionIndex = 0
+        } else {
+            lastActionIndex = min(lastActionIndex, firstScreen.actions.count - 1)
+        }
+        switch focus {
+        case .input:
+            break
+        case .alert:
+            if visibleAlert == nil { focus = .input }
+        case .action(let i):
+            if !firstScreen.actions.indices.contains(i) { focus = .input }
+        case .app(let i):
+            if !firstScreen.visibleApps.indices.contains(i) { focus = .input }
+        }
     }
 
     // MARK: - Typing
@@ -120,6 +265,11 @@ struct LauncherState {
         query = text
         copied = false
         stickyAfterMake = false
+        focus = .input
+        if !text.isEmpty, alertConsumed, firstScreen.alert?.kind == .success {
+            // Success alert disappears permanently once the user starts typing after seeing it.
+            firstScreen.alert = nil
+        }
         if pinned != nil {
             if phase == .output { clearOutput() }
             return
@@ -144,6 +294,21 @@ struct LauncherState {
         }
     }
 
+    /// Maps a directional arrow command to a `LauncherKey`, or nil when the text
+    /// field should handle it itself (during Hangul composition, or horizontal
+    /// arrows while focus is in the text input).
+    func directionalKey(_ direction: LauncherKey, composing: Bool) -> LauncherKey? {
+        guard !composing else { return nil }
+        switch direction {
+        case .up, .down:
+            return direction
+        case .left, .right:
+            return (showsFirstScreen && focus != .input) ? direction : nil
+        default:
+            return nil
+        }
+    }
+
     // MARK: - Keys
 
     mutating func handle(_ key: LauncherKey) -> [LauncherEffect] {
@@ -158,6 +323,9 @@ struct LauncherState {
     }
 
     private mutating func handleSearch(_ key: LauncherKey) -> [LauncherEffect] {
+        if showsFirstScreen {
+            return handleFirstScreen(key)
+        }
         switch key {
         case .enter:
             guard let item = selectedItem else { return [] }
@@ -169,11 +337,129 @@ struct LauncherState {
             return tab()
         case .up: moveSelection(-1); return []
         case .down: moveSelection(1); return []
+        case .left, .right: return []
         case .escape:
             if query.isEmpty { return [.close] }
             setQuery("")
             return []
         case .backspaceOnEmpty, .copyAll:
+            return []
+        }
+    }
+
+    private mutating func handleFirstScreen(_ key: LauncherKey) -> [LauncherEffect] {
+        let hasAlert = visibleAlert != nil
+        let actions = firstScreen.actions
+        let apps = firstScreen.visibleApps
+        let cols = max(1, firstScreen.gridColumns)
+
+        switch key {
+        case .tab:
+            // Tab from anywhere on the first screen pins `make`.
+            pin(Action.make)
+            return []
+        case .escape:
+            if focus != .input {
+                focus = .input
+                return []
+            }
+            return [.close]
+        case .down:
+            switch focus {
+            case .input:
+                if hasAlert {
+                    focus = .alert
+                } else if !actions.isEmpty {
+                    focus = .action(0)
+                    lastActionIndex = 0
+                } else if !apps.isEmpty {
+                    focus = .app(0)
+                }
+            case .alert:
+                if !actions.isEmpty {
+                    focus = .action(0)
+                    lastActionIndex = 0
+                } else if !apps.isEmpty {
+                    focus = .app(0)
+                }
+            case .action:
+                if !apps.isEmpty {
+                    focus = .app(0)
+                }
+            case .app(let i):
+                guard !apps.isEmpty else { focus = .input; return [] }
+                let row = i / cols
+                let lastRow = (apps.count - 1) / cols
+                if row < lastRow {
+                    focus = .app(min(i + cols, apps.count - 1))
+                }
+            }
+            return []
+        case .up:
+            switch focus {
+            case .input:
+                break
+            case .alert:
+                focus = .input
+            case .action:
+                focus = hasAlert ? .alert : .input
+            case .app(let i):
+                let row = i / cols
+                if row > 0 {
+                    focus = .app(i - cols)
+                } else if !actions.isEmpty {
+                    let target = min(lastActionIndex, actions.count - 1)
+                    focus = .action(target)
+                } else if hasAlert {
+                    focus = .alert
+                } else {
+                    focus = .input
+                }
+            }
+            return []
+        case .left:
+            switch focus {
+            case .action(let i) where i > 0:
+                focus = .action(i - 1)
+                lastActionIndex = i - 1
+            case .app(let i) where i % cols > 0:
+                focus = .app(i - 1)
+            default:
+                break
+            }
+            return []
+        case .right:
+            switch focus {
+            case .action(let i) where i + 1 < actions.count:
+                focus = .action(i + 1)
+                lastActionIndex = i + 1
+            case .app(let i) where (i % cols) + 1 < cols && i + 1 < apps.count:
+                focus = .app(i + 1)
+            default:
+                break
+            }
+            return []
+        case .enter:
+            switch focus {
+            case .input:
+                return []
+            case .alert:
+                return openAlert()
+            case .action(let i) where actions.indices.contains(i):
+                return activateFirstScreenAction(actions[i])
+            case .app(let i) where apps.indices.contains(i):
+                focus = .input
+                return [.openApp(apps[i]), .close]
+            default:
+                focus = .input
+                return []
+            }
+        case .backspaceOnEmpty:
+            if focus == .alert {
+                return dismissAlert()
+            }
+            return []
+        case .commandEnter, .copyAll:
             return []
         }
     }
@@ -185,6 +471,10 @@ struct LauncherState {
         case .web(let q):
             return [.webSearch(q), .close]
         case .action(let action):
+            if action.isRoutine {
+                pin(action)
+                return [.openRoutine(action)]
+            }
             // From the list an action runs at once with no input, unless it
             // cannot run without one.
             if action.isMake || action.manifest.input == .required {
@@ -206,6 +496,7 @@ struct LauncherState {
         switch resolution {
         case .pin(let a):
             pin(a)
+            if a.isRoutine { return [.openRoutine(a)] }
         case .complete(let text, let candidates):
             query = text
             showCandidates(candidates)
@@ -248,6 +539,8 @@ struct LauncherState {
         results = []
         selection = 0
         selectionChosen = false
+        focus = .input
+        lastActionIndex = 0
         output = nil
         outputSelection = nil
     }
@@ -257,6 +550,8 @@ struct LauncherState {
         pinned = nil
         output = nil
         outputSelection = nil
+        focus = .input
+        lastActionIndex = 0
         query = restoringName ? name : ""
         refreshResults()
     }
@@ -314,8 +609,12 @@ struct LauncherState {
                 copied = true
                 return [.copy(lines[i])]
             }
+            if action.isRoutine { return [] }
             clearOutput()
             return enterOnPinned(action)
+        case .commandEnter:
+            guard action.isRoutine else { return [] }
+            return startRun(action, input: nil)
         case .up:
             if let i = outputSelection { outputSelection = max(0, i - 1) }
             return []
@@ -329,12 +628,21 @@ struct LauncherState {
             return [.copy(lines.joined(separator: "\n"))]
         case .escape:
             stickyAfterMake = false
+            if action.isRoutine {
+                unpin(restoringName: false)
+                return []
+            }
             clearOutput()
             return []
         case .backspaceOnEmpty:
+            if action.isRoutine {
+                stickyAfterMake = false
+                unpin(restoringName: true)
+                return []
+            }
             clearOutput()
             return []
-        case .tab, .commandEnter:
+        case .tab, .left, .right:
             return []
         }
     }
@@ -367,6 +675,8 @@ struct LauncherState {
             if fromMake {
                 show(OutputContent(answer: answer, lines: [], error: L("Cancelled.")), visible: visible)
                 stickyAfterMake = true
+            } else if action.isRoutine {
+                return [.openRoutine(action)]
             } else {
                 phase = .pinned
             }
@@ -374,6 +684,10 @@ struct LauncherState {
         case .success:
             let lines = outcome.lines
             if lines.isEmpty && !fromMake {
+                if action.isRoutine {
+                    show(OutputContent(answer: answer, lines: [], error: nil, emptyMessage: L("No output.")), visible: visible)
+                    return []
+                }
                 // Done, nothing to show.
                 reset()
                 return [.close]
@@ -386,6 +700,74 @@ struct LauncherState {
         }
         if fromMake { stickyAfterMake = true }
         return []
+    }
+
+    /// Shows a routine's saved output (or empty/never-run grey placeholder).
+    mutating func showRoutineOutput(_ routine: Action, saved: RoutineOutput?, visible: Bool = true) {
+        pinned = routine
+        query = ""
+        results = []
+        selection = 0
+        selectionChosen = false
+        guard let saved else {
+            show(OutputContent(emptyMessage: L("Not run yet.")), visible: visible)
+            return
+        }
+        let lines = ActionOutcome.lines(of: saved.stdout)
+        if saved.succeeded {
+            if lines.isEmpty {
+                show(OutputContent(emptyMessage: L("No output.")), visible: visible)
+            } else {
+                show(OutputContent(lines: lines), visible: visible)
+            }
+        } else {
+            let stderr = saved.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            let base = saved.error ?? L("Exited with an error.")
+            let error = stderr.isEmpty ? base : stderr + "\n" + base
+            show(OutputContent(lines: lines, error: error), visible: visible)
+        }
+    }
+
+    /// Shows a routine that is already running (e.g. opened mid-run).
+    mutating func routineRunning(_ routine: Action) {
+        pinned = routine
+        query = ""
+        results = []
+        selection = 0
+        selectionChosen = false
+        output = nil
+        outputSelection = nil
+        phase = .running
+    }
+
+    /// Completes `make` + optional first run / retry in one step.
+    mutating func makeCompleted(_ result: ActionMaker.RunResult, answer: String, visible: Bool = true) {
+        pinned = result.action
+        query = ""
+        results = []
+        runningFromMake = false
+        pendingAnswer = nil
+        stickyAfterMake = true
+
+        guard let outcome = result.outcome else {
+            show(OutputContent(answer: answer), visible: visible)
+            return
+        }
+        switch outcome.kind {
+        case .cancelled:
+            show(OutputContent(answer: answer, lines: [], error: L("Cancelled.")), visible: visible)
+        case .success:
+            let lines = outcome.lines
+            let empty = (result.action.isRoutine && lines.isEmpty) ? L("No output.") : nil
+            show(OutputContent(answer: answer, lines: lines, error: nil, emptyMessage: empty), visible: visible)
+        case .failure(let message):
+            let stderr = outcome.errorOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            var error = stderr.isEmpty ? message : stderr + "\n" + message
+            if let note = result.retryNote, !note.isEmpty {
+                error += "\n" + note
+            }
+            show(OutputContent(answer: answer, lines: outcome.lines, error: error), visible: visible)
+        }
     }
 
     mutating func makeProgress(_ stage: ActionMaker.Stage) {
@@ -441,6 +823,8 @@ struct LauncherState {
         runningFromMake = false
         stickyAfterMake = false
         unseenOutput = false
+        focus = .input
+        lastActionIndex = 0
         query = ""
         results = []
         selection = 0
@@ -452,6 +836,8 @@ struct LauncherState {
     /// arrived while hidden are kept; anything else starts over, keeping
     /// a plain search's text so it can be selected and retyped.
     mutating func prepareForShow() {
+        focus = .input
+        lastActionIndex = 0
         if isBusy { return }
         if unseenOutput { unseenOutput = false; return }
         if phase == .search || phase == .candidates {

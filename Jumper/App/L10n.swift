@@ -17,6 +17,7 @@ enum AppLanguage: String, Codable, CaseIterable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var chosen = AppLanguage.english
     nonisolated(unsafe) private static var koreanBundle: Bundle?
+    private final class BundleToken {}
 
     /// The language `L()` uses. Read from any thread.
     static var current: AppLanguage {
@@ -25,7 +26,9 @@ enum AppLanguage: String, Codable, CaseIterable {
             lock.withLock {
                 chosen = newValue
                 if newValue == .korean, koreanBundle == nil {
-                    koreanBundle = Bundle.main.path(forResource: "ko", ofType: "lproj").flatMap(Bundle.init(path:))
+                    let path = Bundle.main.path(forResource: "ko", ofType: "lproj")
+                        ?? Bundle(for: BundleToken.self).path(forResource: "ko", ofType: "lproj")
+                    koreanBundle = path.flatMap(Bundle.init(path:))
                 }
             }
         }

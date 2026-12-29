@@ -11,7 +11,7 @@ struct AIPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             PageTitle(text: L("AI"), symbol: "sparkle")
-            Footnote(text: L("make writes actions with one of these command line tools, using your own account. Nothing here runs until you choose it on this page."))
+            Footnote(text: L("make writes actions and routines with one of these command line tools, using your own account. Nothing here runs until you choose it on this page."))
             pythonStep
             providerStep
             modelStep
@@ -20,13 +20,13 @@ struct AIPage: View {
             }
             Panel {
                 VStack(spacing: 6) {
-                    LabeledLine(title: L("Run actions right after make")) {
-                        Toggle(L("Run actions right after make"), isOn: Binding(
+                    LabeledLine(title: L("Run right after make")) {
+                        Toggle(L("Run right after make"), isOn: Binding(
                             get: { controller.config.autoRunAfterMake },
                             set: { on in controller.updateConfig { $0.autoRunAfterMake = on } }))
                             .toggleStyle(.switch).labelsHidden()
                     }
-                    Footnote(text: L("A new action runs once, with no input, before you have read its code. Turn this off to read it first."))
+                    Footnote(text: L("A new action or routine runs once, with no input, before you have read its code. Turn this off to read it first."))
                 }
             }
         }
@@ -54,7 +54,7 @@ struct AIPage: View {
                 case .ok(let version): Footnote(text: L("Python %@ works.", version))
                 case .problem(let text): Footnote(text: text, color: Tint.settingsError)
                 }
-                Footnote(text: L("Used to check scripts that make writes in Python, and to run Python actions."))
+                Footnote(text: L("Used to check scripts that make writes in Python, and to run Python actions and routines."))
             }
         }
     }

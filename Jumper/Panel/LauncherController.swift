@@ -6,16 +6,22 @@ import SwiftUI
 @MainActor
 final class LauncherController: ObservableObject {
     @Published private(set) var state: LauncherState! = nil
-    /// Whatever sets this also puts the app's language in line with it.
+    /// Whatever sets this also puts the app's language and scheduler config in line with it.
     @Published private(set) var config: JumperConfig {
-        didSet { applyLanguage() }
+        didSet {
+            applyLanguage()
+            scheduler?.updateConfig(missedPolicy: config.missedRoutines, pythonPath: config.pythonPath)
+            state?.updateFirstScreen(showsAppGrid: config.showAppGrid)
+        }
     }
     /// When the current run or `make` started, for the progress display.
     @Published private(set) var busySince: Date?
     /// "Running…" is shown once a run has taken longer than 150 ms.
     @Published private(set) var showsRunningStatus = false
-    /// Bumped when the action list changes, for Settings.
+    /// Bumped when the action or routine list changes, for Settings.
     @Published private(set) var actionsVersion = 0
+    /// Bumped when a routine run starts or finishes, so running status & results refresh.
+    @Published private(set) var routinesVersion = 0
     /// All installed apps sorted for the first-screen grid; rebuilt only when
     /// the app list or language changes.
     @Published private(set) var gridApps: [AppEntry] = []
@@ -27,6 +33,7 @@ final class LauncherController: ObservableObject {
     let appIndex = AppIndex()
     let store: ActionStore
     let usage: UsageStore
+    private(set) var scheduler: RoutineScheduler! = nil
     /// Tracks the provider action suggestion card across Settings tab switches.
     let providerActionOffer = ProviderActionOffer()
 
@@ -34,10 +41,12 @@ final class LauncherController: ObservableObject {
     /// Set by the panel.
     var isPanelVisible: () -> Bool = { false }
     var closePanel: () -> Void = {}
+    var refocusQuery: () -> Void = {}
     var panelDidChangeContent: () -> Void = {}
-    /// Set by the app: open Settings, or its AI page.
+    /// Set by the app: open Settings, its AI page, or its Routines page.
     var openSettings: () -> Void = {}
     var openAISettings: () -> Void = {}
+    var openRoutineSettings: (String?) -> Void = { _ in }
     /// The last `make` failed in a way Settings → AI can fix.
     @Published private(set) var suggestsAISettings = false
 
@@ -56,9 +65,25 @@ final class LauncherController: ObservableObject {
         config = loaded
         store = ActionStore(configDirectory: configDir)
         usage = UsageStore(directory: configDir)
+        scheduler = RoutineScheduler(
+            store: store,
+            missedPolicy: loaded.missedRoutines,
+            pythonPath: loaded.pythonPath
+        )
+        scheduler.onRunStateChange = { [weak self] in
+            DispatchQueue.main.async { [weak self] in
+                self?.routinesVersion += 1
+            }
+        }
         state = LauncherState(
             search: { [unowned self] q in self.search(q) },
             actions: { [unowned self] in self.store.launcherActions }
+        )
+        state.updateFirstScreen(
+            actions: usage.sortedActions(store.actions.filter(\.isEnabled)),
+            apps: gridApps,
+            showsAppGrid: loaded.showAppGrid,
+            gridColumns: Metrics.gridColumns
         )
         appIndex.refresh { [weak self] in self?.appsDidRefresh() }
     }
@@ -83,7 +108,10 @@ final class LauncherController: ObservableObject {
 
     private func rebuildGridApps() {
         let sorted = AppEntry.sortedForGrid(appIndex.current.apps)
-        if sorted != gridApps { gridApps = sorted }
+        if sorted != gridApps {
+            gridApps = sorted
+            state.updateFirstScreen(apps: sorted)
+        }
     }
 
     /// Reads uncached app icons off the main thread so opening the grid and
@@ -149,6 +177,7 @@ final class LauncherController: ObservableObject {
 
     func textChanged(_ text: String) {
         state.setQuery(text)
+        consumeVisibleAlertIfNeeded()
     }
 
     /// A command from the query field. Returns true when it was used.
@@ -166,8 +195,18 @@ final class LauncherController: ObservableObject {
         case #selector(NSResponder.insertTab(_:)): key = .tab
         case #selector(NSResponder.insertBacktab(_:)): return true
         case #selector(NSResponder.cancelOperation(_:)): key = .escape
-        case #selector(NSResponder.moveUp(_:)): key = .up
-        case #selector(NSResponder.moveDown(_:)): key = .down
+        case #selector(NSResponder.moveUp(_:)):
+            guard let k = state.directionalKey(.up, composing: composing) else { return false }
+            key = k
+        case #selector(NSResponder.moveDown(_:)):
+            guard let k = state.directionalKey(.down, composing: composing) else { return false }
+            key = k
+        case #selector(NSResponder.moveLeft(_:)):
+            guard let k = state.directionalKey(.left, composing: composing) else { return false }
+            key = k
+        case #selector(NSResponder.moveRight(_:)):
+            guard let k = state.directionalKey(.right, composing: composing) else { return false }
+            key = k
         case #selector(NSResponder.deleteBackward(_:)):
             guard text.isEmpty else { return false }
             key = .backspaceOnEmpty
@@ -181,6 +220,7 @@ final class LauncherController: ObservableObject {
 
     func send(_ key: LauncherKey) {
         perform(state.handle(key))
+        consumeVisibleAlertIfNeeded()
     }
 
     func selectResult(_ index: Int) { state.select(index) }
@@ -194,6 +234,25 @@ final class LauncherController: ObservableObject {
         perform([.openApp(app), .close])
     }
 
+    func clickActionChip(_ action: Action) {
+        perform(state.activateFirstScreenAction(action))
+        refocusQuery()
+    }
+
+    func clickAlertBody() {
+        perform(state.openAlert())
+    }
+
+    func clickAlertDismiss() {
+        perform(state.dismissAlert())
+        refocusQuery()
+    }
+
+    func clickHint(_ action: () -> Void) {
+        action()
+        refocusQuery()
+    }
+
     func copyOutputLine(_ index: Int) {
         guard let line = state.output?.lines[safe: index] else { return }
         state.selectOutputLine(index)
@@ -203,11 +262,55 @@ final class LauncherController: ObservableObject {
     // MARK: - Panel lifecycle
 
     func willShow() {
-        store.reload()
-        config = JumperConfig.load()
-        state.prepareForShow()
+        let storeChanged = store.reload()
+        let loadedConfig = JumperConfig.load()
+        if loadedConfig != config { config = loadedConfig }
+        if storeChanged {
+            scheduler.recalculate()
+        }
+
+        var next = state!
+        next.prepareForShow()
+
+        // Snapshot alert once from in-memory routine states (no disk read on main thread).
+        let alertItems = store.routines.compactMap { routine -> RoutineAlertItem? in
+            guard let dir = routine.directory else { return nil }
+            let st = scheduler.stateStore.loadState(for: dir)
+            return RoutineAlertItem(routineID: routine.id, name: routine.name, state: st)
+        }
+        let alert = RoutineAlert.summarize(alertItems)
+        next.setAlert(alert)
+
+        // Sort enabled actions once on panel open (excludes `make` and routines).
+        let stripActions = usage.sortedActions(store.actions.filter(\.isEnabled))
+        next.updateFirstScreen(
+            actions: stripActions,
+            apps: gridApps,
+            showsAppGrid: config.showAppGrid,
+            gridColumns: Metrics.gridColumns
+        )
+        state = next
+
         if state.showsAppGrid { gridResetID += 1 }
         appIndex.refresh { [weak self] in self?.appsDidRefresh() }
+    }
+
+    /// Runs right after the panel appears: persists clearing of actually visible
+    /// success alerts (or successes hidden behind a visible failure alert) off the main thread.
+    func didShow() {
+        consumeVisibleAlertIfNeeded()
+    }
+
+    private func consumeVisibleAlertIfNeeded() {
+        guard isPanelVisible() else { return }
+        let snapshots = state.consumeVisibleAlertIfNeeded()
+        guard !snapshots.isEmpty else { return }
+        let items = snapshots.compactMap { snap -> (directory: URL, count: Int, lastAt: Date)? in
+            guard let dir = store.routine(id: snap.routineID)?.directory else { return nil }
+            return (dir, snap.count, snap.lastAt)
+        }
+        guard !items.isEmpty else { return }
+        scheduler.stateStore.consumeUnseenSuccesses(items, asyncWrite: true)
     }
 
     func didHide() {
@@ -229,11 +332,26 @@ final class LauncherController: ObservableObject {
                 if let url = config.webSearchURL(for: q) { NSWorkspace.shared.open(url) }
             case .run(let action, let input):
                 run(action, input: input)
+            case .openRoutine(let routine):
+                openRoutine(routine)
+            case .openAlert(let alert):
+                openAlert(alert)
+            case .dismissAlert(let alert):
+                let items = alert.shownFailures.compactMap { snap -> (directory: URL, upTo: Date)? in
+                    guard let dir = store.routine(id: snap.routineID)?.directory else { return nil }
+                    return (dir, snap.at)
+                }
+                if !items.isEmpty {
+                    scheduler.stateStore.acknowledgeFailures(items)
+                }
             case .make(let prompt):
                 make(prompt)
             case .cancel:
                 processRunner?.cancel()
                 maker?.cancel()
+                if let pinned = state.pinned, pinned.isRoutine {
+                    scheduler.cancelRun(routineID: pinned.id)
+                }
             case .close:
                 closePanel()
             case .copy(let text):
@@ -244,9 +362,118 @@ final class LauncherController: ObservableObject {
         }
     }
 
+    private func openAlert(_ alert: RoutineAlert) {
+        switch alert.kind {
+        case .failure:
+            openRoutineSettings(alert.routineIDs.first)
+        case .success:
+            if let id = alert.singleRoutineID, let routine = store.routine(id: id) {
+                openRoutine(routine)
+            } else {
+                openRoutineSettings(nil)
+            }
+        }
+    }
+
+    private func openRoutine(_ routine: Action) {
+        suggestsAISettings = false
+        let current = store.routine(id: routine.id) ?? routine
+        usage.record(UsageStore.actionKey(current.name))
+        if let join = scheduler.joinIfRunning(current.id) {
+            state.routineRunning(current)
+            busySince = join.startedAt
+            showsRunningStatus = true
+            runTask = Task { [weak self] in
+                guard let self else { return }
+                let outcome = await join.wait()
+                self.busySince = nil
+                self.showsRunningStatus = false
+                let latest = self.store.routine(id: current.id) ?? current
+                self.perform(self.state.runFinished(latest, outcome: outcome, visible: self.isPanelVisible()))
+                self.panelDidChangeContent()
+            }
+            panelDidChangeContent()
+            return
+        }
+        let saved = current.directory.flatMap { scheduler.stateStore.loadOutput(for: $0) }
+        state.showRoutineOutput(current, saved: saved, visible: isPanelVisible())
+        panelDidChangeContent()
+    }
+
+    /// Read-only query bar placeholder when a routine is pinned:
+    /// e.g. `09:00 실행 · 다음 내일 09:00` / `Ran 09:00 · Next tomorrow 09:00`.
+    func routinePlaceholder(for routine: Action, now: Date = Date(), calendar: Calendar = .autoupdatingCurrent) -> String {
+        _ = routinesVersion
+        _ = actionsVersion
+        let g = RoutineSchedule.gregorianCalendar(from: calendar)
+        if scheduler.isRunning(routine.id) {
+            return L("Running…")
+        }
+        let state = routine.directory.map { scheduler.stateStore.loadState(for: $0) }
+        let lastPart: String
+        if let finished = state?.lastFinishedAt {
+            lastPart = L("Ran %@", Self.relativeDateTime(finished, now: now, calendar: g))
+        } else {
+            lastPart = L("Not run yet")
+        }
+        let nextPart: String
+        if let next = scheduler.nextRun(for: routine) {
+            nextPart = Self.nextRunLabel(next, now: now, calendar: g)
+        } else if routine.manifest.schedule != nil && !routine.isEnabled {
+            nextPart = L("Paused")
+        } else {
+            nextPart = L("No schedule")
+        }
+        return lastPart + " · " + nextPart
+    }
+
+    static func relativeDateTime(_ date: Date, now: Date, calendar: Calendar) -> String {
+        let g = RoutineSchedule.gregorianCalendar(from: calendar)
+        let hm = timeString(date, calendar: g)
+        if g.isDate(date, inSameDayAs: now) { return hm }
+        return ActionMaker.formatDateHourMinute(date, calendar: g)
+    }
+
+    static func nextRunLabel(_ date: Date, now: Date, calendar: Calendar) -> String {
+        let g = RoutineSchedule.gregorianCalendar(from: calendar)
+        let hm = timeString(date, calendar: g)
+        if g.isDate(date, inSameDayAs: now) {
+            return L("Next %@", hm)
+        }
+        if let tomorrow = g.date(byAdding: .day, value: 1, to: now), g.isDate(date, inSameDayAs: tomorrow) {
+            return L("Next tomorrow %@", hm)
+        }
+        return L("Next %@", ActionMaker.formatDateHourMinute(date, calendar: g))
+    }
+
+    private static func timeString(_ date: Date, calendar: Calendar) -> String {
+        let c = calendar.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+    }
+
     private func run(_ action: Action, input: String?) {
         suggestsAISettings = false
         usage.record(UsageStore.actionKey(action.name))
+        if action.isRoutine {
+            let started = Date()
+            busySince = started
+            showsRunningStatus = false
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                guard let self, self.busySince == started, self.state.phase == .running else { return }
+                self.showsRunningStatus = true
+            }
+            runTask = Task { [weak self] in
+                guard let self else { return }
+                let outcome = await self.scheduler.runNow(action)
+                self.busySince = nil
+                self.showsRunningStatus = false
+                let latest = self.store.routine(id: action.id) ?? action
+                self.perform(self.state.runFinished(latest, outcome: outcome, visible: self.isPanelVisible()))
+                self.panelDidChangeContent()
+            }
+            return
+        }
         let runner = ActionRunner(pythonPath: config.pythonPath)
         let process = ProcessRunner()
         processRunner = process
@@ -275,29 +502,39 @@ final class LauncherController: ObservableObject {
         self.maker = maker
         busySince = Date()
         runTask = Task { [weak self] in
+            guard let self else { return }
             do {
-                let result = try await maker.make(prompt: prompt) { stage in
-                    Task { @MainActor [weak self] in self?.state.makeProgress(stage) }
-                }
-                guard let self else { return }
-                self.maker = nil
-                self.rememberModel(result.modelID)
-                self.actionsVersion += 1
-                let effects = self.state.makeFinished(
-                    result.action, answer: result.finalAnswer,
-                    autoRun: self.config.autoRunAfterMake, visible: self.isPanelVisible()
+                let result = try await maker.makeAndRun(
+                    prompt: prompt,
+                    mode: .auto,
+                    autoRun: self.config.autoRunAfterMake,
+                    stateStore: self.scheduler.stateStore,
+                    stage: { [weak self] stage in
+                        Task { @MainActor [weak self] in
+                            self?.state.makeProgress(stage)
+                            self?.panelDidChangeContent()
+                        }
+                    }
                 )
-                if effects.isEmpty { self.busySince = nil }
-                self.perform(effects)
+                self.maker = nil
+                self.busySince = nil
+                if result.outcome != nil && !result.action.isRoutine {
+                    self.usage.record(UsageStore.actionKey(result.action.name))
+                }
+                self.rememberModel(result.modelID)
+                self.actionsChanged()
+                let nextRun = result.action.isRoutine ? self.scheduler.nextRun(for: result.action) : nil
+                let answer = ActionMaker.formattedAnswer(for: result, nextRun: nextRun)
+                self.suggestsAISettings = result.retrySuggestsSettings
+                self.state.makeCompleted(result, answer: answer, visible: self.isPanelVisible())
             } catch {
-                guard let self else { return }
                 self.maker = nil
                 self.busySince = nil
                 let failure = error as? AIError
                 self.suggestsAISettings = failure?.suggestsSettings ?? false
                 self.state.makeFailed(failure?.message ?? error.localizedDescription, visible: self.isPanelVisible())
             }
-            self?.panelDidChangeContent()
+            self.panelDidChangeContent()
         }
     }
 
@@ -341,9 +578,11 @@ final class LauncherController: ObservableObject {
 
     func actionsChanged() {
         store.reload()
+        scheduler.recalculate()
         actionsVersion += 1
+        state.updateFirstScreen(actions: usage.sortedActions(store.actions.filter(\.isEnabled)))
         if let pinned = state.pinned, !pinned.isMake {
-            if let updated = store.actions.first(where: { $0.id == pinned.id }), updated.isEnabled {
+            if let updated = store.item(id: pinned.id), updated.isRoutine || updated.isEnabled {
                 state.actionUpdated(updated)
             } else {
                 state.actionRemoved(pinned)
@@ -353,6 +592,7 @@ final class LauncherController: ObservableObject {
             providerActionOffer.clearAdded()
         }
         state.refresh()
+        consumeVisibleAlertIfNeeded()
     }
 }
 

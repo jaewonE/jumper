@@ -24,10 +24,25 @@ struct LauncherView: View {
         case .search, .candidates, .pinned:
             if !state.results.isEmpty {
                 SeparatorLine()
-                ResultList(controller: controller, state: state)
-            } else if controller.config.showAppGrid && state.showsAppGrid && !controller.gridApps.isEmpty {
+                if let alert = state.visibleAlert {
+                    AlertBanner(
+                        alert: alert,
+                        selected: false,
+                        onOpen: { controller.clickAlertBody() },
+                        onDismiss: { controller.clickAlertDismiss() }
+                    )
+                    .padding(.top, Metrics.gutter)
+                }
+                let alertOverhead: CGFloat = state.visibleAlert != nil ? (Metrics.alertHeight + Metrics.gutter) : 0
+                ResultList(
+                    controller: controller,
+                    state: state,
+                    maxHeight: max(Metrics.listHeight(rows: 2, rowHeight: Metrics.resultRow),
+                                   min(Metrics.resultListLimit, controller.availableBodyHeight - alertOverhead))
+                )
+            } else if state.showsFirstScreen && FirstScreen.hasContent(for: state) {
                 SeparatorLine()
-                AppGrid(controller: controller)
+                FirstScreen(controller: controller, state: state)
             }
         case .running:
             // Quick runs are over before this would show (150 ms).
@@ -37,7 +52,7 @@ struct LauncherView: View {
             }
         case .making(let stage):
             SeparatorLine()
-            ProgressLine(text: stage.label, since: controller.busySince)
+            ProgressLine(text: stage.label, detail: stage.detail, since: controller.busySince)
         case .output:
             if let output = state.output {
                 SeparatorLine()
@@ -53,11 +68,21 @@ struct LauncherView: View {
 extension ActionMaker.Stage {
     var label: String {
         switch self {
-        case .generating: return L("Making the action…")
+        case .generating: return L("Making…")
         case .checking: return L("Checking the code…")
         case .retrying: return L("Fixing the code…")
         case .registering: return L("Saving…")
+        case .running: return L("Running…")
+        case .fixingRuntime: return L("Fixing a runtime error… (retry 1/1)")
+        case .runningRetry: return L("Running again…")
         }
+    }
+
+    var detail: String? {
+        if case .fixingRuntime(let errorLine) = self, !errorLine.isEmpty {
+            return errorLine
+        }
+        return nil
     }
 }
 
@@ -67,10 +92,11 @@ private struct QueryBar: View {
     @ObservedObject var controller: LauncherController
     let state: LauncherState
 
-    /// What the empty field says, which depends on the pinned action.
+    /// What the empty field says, which depends on the pinned action or routine.
     private var prompt: String {
-        guard let action = state.pinned else { return L("Search apps and actions") }
-        if action.isMake { return L("Describe the action to make…") }
+        guard let action = state.pinned else { return L("Search apps, actions, and routines") }
+        if action.isMake { return L("Describe an action or routine to make…") }
+        if action.isRoutine { return controller.routinePlaceholder(for: action) }
         return [ActionManifest.Input.none: L("Press Enter to run"),
                 .optional: L("Input (optional)…"),
                 .required: L("Input…")][action.manifest.input]!
@@ -107,26 +133,67 @@ private struct QueryBar: View {
     }
 }
 
-/// The pinned action where the magnifying glass was.
+/// The pinned action or routine chip where the magnifying glass was.
 struct PinnedChip: View {
     let action: Action
+    var showMissingWarning: Bool = false
 
     var body: some View {
         let tint = Tint.icon(for: action)
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        Label {
-            Text(action.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-        } icon: {
-            Image(systemName: SymbolName.forAction(action))
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(tint)
+        if action.isRoutine {
+            HStack(spacing: 6) {
+                RoutineRing(action: action, size: 20)
+                Text(action.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+            }
+            .padding(.leading, 4)
+            .padding(.trailing, 11)
+            .frame(height: 28)
+            .overlay(Capsule().strokeBorder(tint.opacity(0.55), lineWidth: 1))
+            .fixedSize()
+        } else {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            HStack(spacing: 5) {
+                Image(systemName: SymbolName.forAction(action))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(tint)
+                Text(action.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                if showMissingWarning && !action.entryExists {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.orange)
+                        .help(L("The script is missing."))
+                }
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 26)
+            .background(shape.fill(tint.opacity(ActionColor.tileAlpha)))
+            .overlay(shape.strokeBorder(tint.opacity(0.35), lineWidth: 0.5))
+            .fixedSize()
         }
-        .labelStyle(TightLabel(spacing: 5))
-        .padding(.horizontal, 9)
-        .frame(height: 26)
-        .background(shape.fill(tint.opacity(ActionColor.tileAlpha)))
-        .overlay(shape.strokeBorder(tint.opacity(0.35), lineWidth: 0.5))
-        .fixedSize()
+    }
+}
+
+/// A routine's icon inside a broken ring indicating repetition.
+struct RoutineRing: View {
+    let action: Action
+    var size: CGFloat = 24
+
+    var body: some View {
+        let tint = Tint.icon(for: action)
+        ZStack {
+            Circle()
+                .trim(from: 0.06, to: 0.94)
+                .stroke(tint, style: StrokeStyle(lineWidth: size / 14, lineCap: .round))
+                .rotationEffect(.degrees(-45))
+            Image(systemName: SymbolName.forAction(action))
+                .resizable()
+                .scaledToFit()
+                .font(.system(size: size * 0.42, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: size * 0.48, height: size * 0.48)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
@@ -143,13 +210,26 @@ struct TightLabel: LabelStyle {
 
 /// The symbol drawn for an action: its own if this Mac has it.
 enum SymbolName {
+    private static let lock = NSLock()
+    private static var cache: [String: Bool] = [:]
+
     static func forAction(_ action: Action) -> String {
         if let name = action.manifest.icon, exists(name) { return name }
         return action.isMake ? "wand.and.stars" : "bolt.fill"
     }
 
     static func exists(_ name: String) -> Bool {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil
+        lock.lock()
+        if let known = cache[name] {
+            lock.unlock()
+            return known
+        }
+        lock.unlock()
+        let ok = NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil
+        lock.lock()
+        cache[name] = ok
+        lock.unlock()
+        return ok
     }
 }
 
@@ -169,78 +249,12 @@ struct ActionTile: View {
     }
 }
 
-// MARK: - App grid
-
-private struct AppGrid: View {
-    @ObservedObject var controller: LauncherController
-
-    private static let columns = Array(
-        repeating: GridItem(.flexible(), spacing: Metrics.gridColumnGap),
-        count: Metrics.gridColumns
-    )
-
-    var body: some View {
-        let apps = controller.gridApps
-        let totalRows = (apps.count + Metrics.gridColumns - 1) / Metrics.gridColumns
-        let visibleRows = Metrics.fittingGridRows(totalRows: totalRows, availableHeight: controller.availableBodyHeight)
-        let height = Metrics.gridHeight(rows: visibleRows)
-        ScrollView(.vertical, showsIndicators: true) {
-            LazyVGrid(columns: Self.columns, spacing: Metrics.gridRowGap) {
-                ForEach(apps, id: \.path) { app in
-                    AppGridTile(
-                        name: app.displayName,
-                        icon: controller.icon(for: app),
-                        onOpen: { controller.openApp(app) }
-                    )
-                }
-            }
-            .padding(.horizontal, Metrics.gutter)
-        }
-        .id(controller.gridResetID)
-        .contentMargins(.vertical, Metrics.gutter, for: .scrollContent)
-        .clippedToGutter()
-        .frame(height: height)
-    }
-}
-
-private struct AppGridTile: View {
-    let name: String
-    let icon: NSImage
-    let onOpen: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        Button(action: onOpen) {
-            VStack(spacing: 6) {
-                Image(nsImage: icon)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: Metrics.gridIconSize, height: Metrics.gridIconSize)
-                    .accessibilityHidden(true)
-                Text(name)
-                    .font(.system(size: 12))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .padding(.horizontal, 4)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: Metrics.gridRow)
-            .background(hovered ? RowHighlight() : nil)
-            .contentShape(RoundedRectangle(cornerRadius: Metrics.rowCorner, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .onHover { hovered = $0 }
-        .help(name)
-        .accessibilityLabel(name)
-    }
-}
-
 // MARK: - Results
 
 private struct ResultList: View {
     @ObservedObject var controller: LauncherController
     let state: LauncherState
+    let maxHeight: CGFloat
     @State private var topRow = 0
 
     var body: some View {
@@ -259,7 +273,7 @@ private struct ResultList: View {
             .contentMargins(.vertical, Metrics.gutter, for: .scrollContent)
             .clippedToGutter()
             .frame(height: min(Metrics.listHeight(rows: min(count, Metrics.visibleRows), rowHeight: Metrics.resultRow),
-                               Metrics.resultListLimit))
+                               maxHeight))
             .onChange(of: state.selection) { _, selected in
                 guard let target = Metrics.scrollTarget(for: selected, top: topRow) else { return }
                 topRow = target
@@ -280,9 +294,14 @@ private struct ResultLine: View {
             leading.frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 14, weight: .medium)).lineLimit(1)
-                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                if let detail, !detail.isEmpty {
+                    Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+            if let trailing {
+                Text(trailing).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            }
             if case .action(let action) = item, !action.entryExists {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
@@ -294,6 +313,8 @@ private struct ResultLine: View {
         .background(selected ? RowHighlight() : nil)
         .padding(.horizontal, Metrics.gutter)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
     }
 
     @ViewBuilder private var leading: some View {
@@ -301,7 +322,11 @@ private struct ResultLine: View {
         case .app(let app):
             Image(nsImage: controller.icon(for: app)).resizable().scaledToFit()
         case .action(let action):
-            ActionTile(action: action)
+            if action.isRoutine {
+                RoutineRing(action: action)
+            } else {
+                ActionTile(action: action)
+            }
         case .web:
             Image(systemName: "globe").font(.system(size: 17)).foregroundStyle(.secondary)
         }
@@ -315,41 +340,72 @@ private struct ResultLine: View {
         }
     }
 
-    private var detail: String {
+    private var detail: String? {
         switch item {
         case .app: return L("Application")
         case .web: return L("Default browser")
         case .action(let action):
             if action.isMake {
-                return controller.providerName.map { L("Make a new action with %@", $0) } ?? L("Make a new action with AI")
+                return controller.providerName.map { L("Make a new action or routine with %@", $0) } ?? L("Make a new action or routine with AI")
             }
-            let about = action.manifest.description ?? ""
-            return about.isEmpty ? L("Action") : L("Action") + " · " + about
+            let about = (action.manifest.description ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return about.isEmpty ? nil : about
+        }
+    }
+
+    private var trailing: String? {
+        guard case .action(let action) = item, action.isRoutine else { return nil }
+        return action.manifest.schedule?.summary ?? L("No schedule")
+    }
+
+    private var accessibilityText: String {
+        switch item {
+        case .app(let app):
+            return "\(app.displayName), \(L("Application"))"
+        case .web(let query):
+            return L("Search the web for “%@”", query)
+        case .action(let action):
+            let kindLabel = action.isRoutine ? L("Routine") : L("Action")
+            var parts = [action.name, kindLabel]
+            if let detail, !detail.isEmpty { parts.append(detail) }
+            if let trailing { parts.append(trailing) }
+            return parts.joined(separator: ", ")
         }
     }
 }
 
 // MARK: - Progress
 
-/// "Making the action… 3s".
+/// "Making the action… 3s", with an optional monospaced detail line underneath.
 private struct ProgressLine: View {
     let text: String
+    var detail: String? = nil
     let since: Date?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { tick in
-            HStack(spacing: 10) {
-                ProgressView().controlSize(.small)
-                Text(text).font(.system(size: 13))
-                if let since {
-                    Text(verbatim: "\(max(0, Int(tick.date.timeIntervalSince(since))))s")
-                        .font(.system(size: 13).monospacedDigit())
-                        .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text(text).font(.system(size: 13))
+                    if let since {
+                        Text(verbatim: "\(max(0, Int(tick.date.timeIntervalSince(since))))s")
+                            .font(.system(size: 13).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                if let detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .padding(.leading, 26)
+                }
             }
             .padding(.horizontal, 20)
-            .frame(height: 44)
+            .padding(.vertical, 12)
+            .frame(minHeight: 44)
         }
     }
 }
@@ -363,28 +419,26 @@ private struct HintFooter: View {
     struct Hint: Identifiable {
         let keys: [String]
         let label: String
-        var tap: (() -> Void)?
-        var id: String { label }
+        var help: String? = nil
+        let tap: () -> Void
+        var id: String { keys.joined() + ":" + label }
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             if state.copied {
                 Label(L("Copied"), systemImage: "checkmark").hintText(weight: .medium)
             }
             Spacer(minLength: 0)
             ForEach(hints) { hint in
-                if let tap = hint.tap {
-                    Button(action: tap) { HintLabel(hint: hint) }
-                        .buttonStyle(.plain)
-                        .help(L("Open Settings"))
-                } else {
-                    HintLabel(hint: hint)
+                HintButton(hint: hint) {
+                    controller.clickHint(hint.tap)
                 }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
+        .frame(minHeight: 22)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
         .footerStrip()
     }
 
@@ -392,35 +446,79 @@ private struct HintFooter: View {
         let pinnedIsMake = state.pinned?.isMake == true
         switch state.phase {
         case .search, .candidates:
+            if state.showsFirstScreen {
+                var list: [Hint] = []
+                switch state.focus {
+                case .input: break
+                case .alert:
+                    list.append(Hint(keys: ["↵"], label: L("open"), tap: { controller.send(.enter) }))
+                case .action:
+                    list.append(Hint(keys: ["↵"], label: L("run"), tap: { controller.send(.enter) }))
+                case .app:
+                    list.append(Hint(keys: ["↵"], label: L("open"), tap: { controller.send(.enter) }))
+                }
+                list.append(Hint(keys: ["Tab"], label: L("make"), tap: { controller.send(.tab) }))
+                list.append(Hint(keys: ["F3"], label: L("settings"), help: L("Open Settings"), tap: { controller.openSettings() }))
+                return list
+            }
             var list: [Hint] = []
             switch state.selectedItem {
-            case .app?: list.append(Hint(keys: ["↵"], label: L("open")))
-            case .action?: list.append(Hint(keys: ["↵"], label: L("run")))
-            case .web?: list.append(Hint(keys: ["↵"], label: L("search")))
-            case nil: break
+            case .app?:
+                list.append(Hint(keys: ["↵"], label: L("open"), tap: { controller.send(.enter) }))
+            case .action(let a)? where a.isRoutine:
+                list.append(Hint(keys: ["↵"], label: L("view result"), tap: { controller.send(.enter) }))
+            case .action?:
+                list.append(Hint(keys: ["↵"], label: L("run"), tap: { controller.send(.enter) }))
+            case .web?:
+                list.append(Hint(keys: ["↵"], label: L("search"), tap: { controller.send(.enter) }))
+            case nil:
+                break
             }
-            list.append(Hint(keys: ["Tab"], label: L("action")))
+            list.append(Hint(keys: ["Tab"], label: L("select"), tap: { controller.send(.tab) }))
             if let item = state.selectedItem, !isWeb(item) {
-                list.append(Hint(keys: ["⌘", "↵"], label: L("web")))
-            }
-            if state.showsSettingsHint {
-                list.append(Hint(keys: ["F3"], label: L("settings"), tap: { controller.openSettings() }))
+                list.append(Hint(keys: ["⌘", "↵"], label: L("web"), tap: { controller.send(.commandEnter) }))
             }
             return list
         case .pinned:
             return [
-                Hint(keys: ["↵"], label: pinnedIsMake ? L("make") : L("run")),
-                Hint(keys: ["esc"], label: L("back")),
+                Hint(keys: ["↵"], label: pinnedIsMake ? L("make") : L("run"), tap: { controller.send(.enter) }),
+                Hint(keys: ["esc"], label: L("back"), tap: { controller.send(.escape) }),
             ]
         case .running, .making:
-            return [Hint(keys: ["esc"], label: L("cancel"))]
+            return [Hint(keys: ["esc"], label: L("cancel"), tap: { controller.send(.escape) })]
         case .output:
             let lineCount = state.output?.lines.count ?? 0
             var list: [Hint] = []
-            if lineCount > 0 { list.append(Hint(keys: ["↵"], label: L("copy"))) }
-            if lineCount > 1 { list.append(Hint(keys: ["⌘", "⇧", "C"], label: L("copy all"))) }
+            if lineCount > 0 {
+                list.append(Hint(keys: ["↵"], label: L("copy"), tap: { controller.send(.enter) }))
+                if lineCount > 1 {
+                    list.append(Hint(keys: ["⌘", "⇧", "C"], label: L("copy all"), tap: { controller.send(.copyAll) }))
+                }
+                if state.pinned?.isRoutine == true {
+                    list.append(Hint(keys: ["⌘", "↵"], label: L("rerun"), help: L("Run again"), tap: { controller.send(.commandEnter) }))
+                }
+            } else if state.pinned?.isRoutine == true {
+                list.append(Hint(keys: ["⌘", "↵"], label: L("rerun"), help: L("Run again"), tap: { controller.send(.commandEnter) }))
+                list.append(Hint(keys: ["esc"], label: L("back"), tap: { controller.send(.escape) }))
+            } else {
+                if canRunPinnedOutput {
+                    list.append(Hint(keys: ["↵"], label: pinnedIsMake ? L("make") : L("run"), tap: { controller.send(.enter) }))
+                }
+                list.append(Hint(keys: ["esc"], label: L("back"), tap: { controller.send(.escape) }))
+            }
             return list
         }
+    }
+
+    private var canRunPinnedOutput: Bool {
+        guard let action = state.pinned else { return false }
+        if action.isMake {
+            return !state.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        if action.manifest.input == .required {
+            return !state.query.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+        return true
     }
 
     private func isWeb(_ item: ResultItem) -> Bool {
@@ -429,15 +527,33 @@ private struct HintFooter: View {
     }
 }
 
-/// A hint's keycaps followed by what they do.
-private struct HintLabel: View {
+/// A clickable hint pill: subtle hover fill shows it can be clicked without taking text focus.
+private struct HintButton: View {
     let hint: HintFooter.Hint
+    let action: () -> Void
+    @State private var hovered = false
 
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(hint.keys, id: \.self) { KeyCap(label: $0) }
-            Text(hint.label).hintText().padding(.leading, 3)
+        Button(action: action) {
+            HStack(spacing: 3) {
+                ForEach(hint.keys, id: \.self) { KeyCap(label: $0) }
+                Text(hint.label)
+                    .font(.system(size: 11))
+                    .foregroundStyle(hovered ? .primary : .secondary)
+                    .padding(.leading, 3)
+            }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(hovered ? Color(nsColor: Tint.rowFill) : .clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovered = $0 }
+        .help(hint.help ?? hint.label)
         .accessibilityElement(children: .combine)
     }
 }

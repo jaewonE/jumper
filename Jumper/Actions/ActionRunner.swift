@@ -13,6 +13,8 @@ struct ActionOutcome: Equatable {
     var kind: Kind
     var output: String
     var errorOutput: String
+    /// Underlying process ending when the script actually launched; nil for setup errors.
+    var ending: ProcessResult.Ending? = nil
 
     var lines: [String] { ActionOutcome.lines(of: output) }
 
@@ -39,7 +41,7 @@ final class ActionRunner {
 
     /// The program and arguments for `action` with `input`. The input is
     /// one argument, whatever it contains; empty input means no argument.
-    func request(for action: Action, input: String?) throws -> ProcessRunner.Request {
+    func request(for action: Action, input: String?, background: Bool = false) throws -> ProcessRunner.Request {
         guard let entry = action.entryURL else { throw SetupError.missingEntry(action.name) }
         let fm = FileManager.default
         guard fm.fileExists(atPath: entry.path) else { throw SetupError.missingEntry(entry.path) }
@@ -63,14 +65,15 @@ final class ActionRunner {
             executable: executable,
             arguments: args,
             workingDirectory: entry.deletingLastPathComponent().path,
-            timeout: action.timeout
+            timeout: action.timeout,
+            background: background
         )
     }
 
-    func run(_ action: Action, input: String?, runner: ProcessRunner = ProcessRunner()) async -> ActionOutcome {
+    func run(_ action: Action, input: String?, background: Bool = false, runner: ProcessRunner = ProcessRunner()) async -> ActionOutcome {
         let req: ProcessRunner.Request
         do {
-            req = try request(for: action, input: input)
+            req = try request(for: action, input: input, background: background)
         } catch let e as SetupError {
             return ActionOutcome(kind: .failure(Self.describe(e)), output: "", errorOutput: "")
         } catch {
@@ -91,7 +94,7 @@ final class ActionRunner {
         case .cancelled: kind = .cancelled
         case .launchFailed(let why): kind = .failure(L("Could not start: %@", why))
         }
-        return ActionOutcome(kind: kind, output: result.stdout, errorOutput: result.stderr)
+        return ActionOutcome(kind: kind, output: result.stdout, errorOutput: result.stderr, ending: result.ending)
     }
 
     static func describe(_ e: SetupError) -> String {
