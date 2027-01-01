@@ -2,12 +2,12 @@
 
 > A small, free, open-source macOS launcher written solely in Swift for macOS 14 and later. Opens installed apps with English and Korean Hangul jamo matching, searches the web in your default browser, and runs local script actions and scheduled routines—either added from script files or generated with Claude Code (`claude`), Codex CLI (`codex`), or Antigravity CLI (`agy`).
 
-- Current release: 1.3.0
+- Current release: 1.3.1
 - Platform: macOS 14 Sonoma or later (Universal binary: Apple Silicon and Intel)
 - License: GPL-3.0-or-later
 - Repository: https://github.com/jaewonE/jumper
 - Technical reference (shortcuts, `action.json`, CLI flags, build): https://github.com/jaewonE/jumper/blob/main/AGENT.md
-- Download DMG (1.3.0): https://github.com/jaewonE/jumper/releases/download/v1.3.0/Jumper-1.3.0.dmg
+- Download DMG (1.3.1): https://github.com/jaewonE/jumper/releases/download/v1.3.1/Jumper-1.3.1.dmg
 - Latest releases: https://github.com/jaewonE/jumper/releases/latest
 - Signing: Ad-hoc signed, not notarized (on first launch: System Settings → Privacy & Security → Open Anyway)
 - Disambiguation: Unrelated to the macOS video search app also named Jumper (both install to `/Applications/Jumper.app`).
@@ -23,7 +23,8 @@
 - Three capabilities: (1) Open apps by English or Korean name (jamo-by-jamo Hangul matching + 90-day usage ranking), (2) Search the web in the default browser, (3) Run folder-based script actions and scheduled routines (`bash`, `python`, `executable`) or generate them with `make` + `Tab`.
 - Intentionally excluded: no clipboard history, no snippets, no AI chat, no auto-update.
 - Permissions: does not require Accessibility or Input Monitoring permissions for core launcher operation.
-- New in 1.3.0:
+- New in 1.3.1: when a script is blocked because Jumper lacks Full Disk Access (needed only to read other apps' data, such as KakaoTalk chats or Mail), **Set up…** opens the right System Settings page with the Jumper icon to drag into the list. Releases are ad-hoc signed, so the permission must be given again after an update.
+- Added in 1.3.0:
   - Routines: scripts without text input that run daily, every N days, weekly, monthly, yearly, or a set time after the last run, only while Jumper is open (they never wake a sleeping Mac). The launcher shows the last result; `⌘ Enter` runs it again. Failed scheduled runs stay in a banner until dismissed; successes show once. Missed runs happen once after waking, or are skipped (Settings → Routines).
   - First screen: a strip of enabled actions, most used in the last 90 days first, above the app grid; arrow keys move through alerts, actions and apps; `Tab` pins `make`; the key hints are clickable.
   - `make` creates actions or routines, and when a new script fails on its first run the AI gets the error and one chance to fix it.

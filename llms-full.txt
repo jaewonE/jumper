@@ -1,10 +1,10 @@
-# Jumper — Full Factual Reference (v1.3.0)
+# Jumper — Full Factual Reference (v1.3.1)
 
 Canonical URL: https://jaewone.github.io/jumper/
 Korean URL: https://jaewone.github.io/jumper/ko/
 Source repository: https://github.com/jaewonE/jumper
 Latest release page: https://github.com/jaewonE/jumper/releases/latest
-v1.3.0 DMG: https://github.com/jaewonE/jumper/releases/download/v1.3.0/Jumper-1.3.0.dmg
+v1.3.1 DMG: https://github.com/jaewonE/jumper/releases/download/v1.3.1/Jumper-1.3.1.dmg
 
 ## 1. Summary
 
@@ -32,6 +32,11 @@ Jumper was created to provide a lightweight, reliable alternative when macOS Spo
 Another unrelated macOS application is also named "Jumper" (a video search tool). Both apps want `/Applications/Jumper.app`, so installing both at `/Applications/Jumper.app` causes a filename conflict.
 
 ## 3. Release History Highlights
+
+### Version 1.3.1
+- **Full Disk Access setup**: when an action or routine is blocked because Jumper lacks the permission, **Set up…** beside the result opens the right System Settings page with the Jumper icon to drag into the list, then offers to run the routine again. Also in **Settings → General**. Needed only by scripts that read other apps' data.
+- `make` no longer asks the AI to fix a script that failed only because of this missing permission.
+- Releases are ad-hoc signed: after an update, remove Jumper from the Full Disk Access list and drag it in again.
 
 ### Version 1.3.0
 - **Routines**: folders under `~/.config/jumper/routines/` with a `routine.json`, run daily, every N days, weekly, monthly, yearly, or a set time after the last run. They run one at a time, only while Jumper is open, and never wake a sleeping Mac. A run missed during sleep happens once after waking, or is skipped (**Settings → Routines → Missed runs**). Searching for a routine shows its last result; `⌘ Enter` runs it again.
@@ -127,7 +132,7 @@ Important security disclosures:
 ## 8. Installation & Building from Source
 
 ### Binary DMG Install
-1. Download `Jumper-1.3.0.dmg` from https://github.com/jaewonE/jumper/releases/download/v1.3.0/Jumper-1.3.0.dmg
+1. Download `Jumper-1.3.1.dmg` from https://github.com/jaewonE/jumper/releases/download/v1.3.1/Jumper-1.3.1.dmg
 2. Drag `Jumper.app` to `/Applications`.
 3. First launch: because Jumper is ad-hoc signed and not notarized, macOS Gatekeeper blocks it. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the Jumper notice.
 
