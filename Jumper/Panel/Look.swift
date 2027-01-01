@@ -37,6 +37,8 @@ enum Metrics {
     static let alertHeight: CGFloat = 34
     static let actionStripHeight: CGFloat = 30
     static let firstScreenSectionGap: CGFloat = 10
+    /// The running-routines strip above the footer, hairline included.
+    static let routineStripHeight: CGFloat = 45
 
     /// A list of `rows` rows of `rowHeight`, with the gutter above and below.
     static func listHeight(rows: Int, rowHeight: CGFloat) -> CGFloat {

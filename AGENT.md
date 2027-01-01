@@ -208,8 +208,9 @@ All calendar schedules use local time on the Gregorian calendar (`time` is 24-ho
   - `"runOnce"` (default): runs once after a **15-second** grace delay following app launch or Mac wake from sleep (and when a wall-clock timer fires more than 60 seconds late).
   - `"skip"`: skips the missed occurrence and waits for the next scheduled time.
 - Routines run only while Jumper is open and never wake a sleeping Mac. Changing a routine's schedule resets its cadence from the current time.
-- **One at a time**: scheduled runs are queued in due-time order and executed serially with `.utility` QoS and 250 ms polling. Direct runs (<kbd>⌘</kbd> <kbd>Enter</kbd> or **Run now**) bypass the scheduled queue. Opening or rerunning a routine that is already running joins the in-flight execution instead of starting a second copy.
-- **Time and output limits**: default 60 seconds (per routine) and 1 MB of output, using process-group cancellation on timeout, <kbd>Esc</kbd>, or Cancel. On app quit, active runs are cancelled and waited on for up to 2 seconds.
+- **One at a time**: scheduled runs are queued in due-time order and executed serially with `.utility` QoS and 250 ms polling. Direct runs (<kbd>⌘</kbd> <kbd>Enter</kbd> or **Run now**) bypass the scheduled queue. A routine never runs twice at once: while it runs it cannot be opened or rerun in the launcher.
+- **Running chips**: routines run beside the launcher, so search, apps, actions and other routines keep working. Each running routine is a chip above the footer with its elapsed time and a `×` to cancel it; the chip itself does not react to clicks. Rerunning returns to the first screen. When a launcher rerun ends, its chip shows success or failure and opens the result when clicked; it goes away once opened or when the launcher closes.
+- **Time and output limits**: default 60 seconds (per routine) and 1 MB of output, using process-group cancellation on timeout or Cancel. On app quit, active runs are cancelled and waited on for up to 2 seconds.
 
 ### Name collisions
 

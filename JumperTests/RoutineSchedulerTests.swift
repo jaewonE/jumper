@@ -652,7 +652,8 @@ final class RoutineSchedulerTests: XCTestCase {
         // User cancels at 09:02 -> next interval run must be 09:32 (30 min after cancel time).
         clock.now = makeDate(2026, 12, 29, 9, 2)
         scheduler.cancelRun(routineID: rInt.id)
-        await waitUntil { !scheduler.isRunning(rInt.id) }
+        // The next timer is set just after the run stops being listed.
+        await waitUntil { !scheduler.isRunning(rInt.id) && timers.activeTimer != nil }
         XCTAssertEqual(timers.activeTimer?.fireAt, makeDate(2026, 12, 29, 9, 32))
         XCTAssertEqual(stateStore.loadState(for: rInt.directory!).lastProcessedScheduledAt, makeDate(2026, 12, 29, 9, 2))
 
@@ -1102,8 +1103,8 @@ final class RoutineSchedulerTests: XCTestCase {
         )
 
         scheduler.start()
-        // When idle, joinIfRunning returns nil and NEVER launches a run.
-        XCTAssertNil(scheduler.joinIfRunning(r.id))
+        // When idle, nothing is listed and asking never launches a run.
+        XCTAssertTrue(scheduler.runningRoutines.isEmpty)
         XCTAssertEqual(lock.withLock { launchCount }, 0)
 
         // Start running at 09:00:00.
@@ -1112,23 +1113,26 @@ final class RoutineSchedulerTests: XCTestCase {
         timers.fire()
         await waitUntil { lock.withLock { release != nil } }
 
-        // User opens the routine 42 seconds later: joinIfRunning reports the real 09:00:00 start time!
+        // 42 seconds later the list still reports the real 09:00:00 start time.
         clock.advance(by: 42)
-        let join = try XCTUnwrap(scheduler.joinIfRunning(r.id))
-        XCTAssertEqual(join.startedAt, startedAt)
+        XCTAssertEqual(scheduler.runningRoutines.map(\.id), [r.id])
+        XCTAssertEqual(scheduler.runningRoutines.first?.startedAt, startedAt)
+
+        // A direct run of the same routine joins it instead of starting a second one.
+        let direct = Task { await scheduler.runNow(r) }
+        try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(lock.withLock { launchCount }, 1)
 
-        // Even if the run finishes before `await join.wait()` is entered, wait() returns the outcome cleanly.
         let cont: CheckedContinuation<ActionOutcome, Never>? = lock.withLock {
             let c = release; release = nil; return c
         }
         cont?.resume(returning: ActionOutcome(kind: .success, output: "done", errorOutput: ""))
         await waitUntil { !scheduler.isRunning(r.id) }
 
-        let outcome = await join.wait()
+        let outcome = await direct.value
         XCTAssertEqual(outcome.output, "done")
         XCTAssertEqual(lock.withLock { launchCount }, 1)
-        XCTAssertNil(scheduler.joinIfRunning(r.id))
+        XCTAssertTrue(scheduler.runningRoutines.isEmpty)
         scheduler.stop()
     }
 

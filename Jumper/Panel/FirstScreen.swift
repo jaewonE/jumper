@@ -31,7 +31,7 @@ struct FirstScreen: View {
         if alert != nil { used += Metrics.alertHeight + Metrics.firstScreenSectionGap }
         if !actions.isEmpty { used += Metrics.actionStripHeight + Metrics.firstScreenSectionGap }
         if alert != nil || !actions.isEmpty { used += Metrics.gutter }
-        return max(0, controller.availableBodyHeight - used)
+        return max(0, controller.bodyHeight - used)
     }
 
     var body: some View {

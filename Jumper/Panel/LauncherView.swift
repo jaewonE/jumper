@@ -11,6 +11,10 @@ struct LauncherView: View {
         VStack(spacing: 0) {
             QueryBar(controller: controller, state: state)
             middle(state)
+            if !state.routineActivity.isEmpty {
+                SeparatorLine()
+                RoutineActivityStrip(controller: controller, activity: state.routineActivity)
+            }
             HintFooter(controller: controller, state: state)
         }
         .frame(width: Metrics.panelWidth)
@@ -38,7 +42,7 @@ struct LauncherView: View {
                     controller: controller,
                     state: state,
                     maxHeight: max(Metrics.listHeight(rows: 2, rowHeight: Metrics.resultRow),
-                                   min(Metrics.resultListLimit, controller.availableBodyHeight - alertOverhead))
+                                   min(Metrics.resultListLimit, controller.bodyHeight - alertOverhead))
                 )
             } else if state.showsFirstScreen && FirstScreen.hasContent(for: state) {
                 SeparatorLine()
@@ -57,7 +61,7 @@ struct LauncherView: View {
             if let output = state.output {
                 SeparatorLine()
                 OutputPane(output: output, selected: state.outputSelection,
-                           maxHeight: controller.availableBodyHeight,
+                           maxHeight: controller.bodyHeight,
                            onCopy: { controller.copyOutputLine($0) },
                            onOpenSettings: controller.suggestsAISettings ? { controller.openAISettings() } : nil,
                            onAllowAccess: controller.outputNeedsFullDiskAccess ? {
@@ -266,8 +270,11 @@ private struct ResultList: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: Metrics.rowGap) {
                     ForEach(state.results.indices, id: \.self) { i in
-                        ResultLine(item: state.results[i], controller: controller, selected: i == state.selection)
+                        let running = state.results[i].action.map { state.isRoutineRunning($0.id) } ?? false
+                        ResultLine(item: state.results[i], controller: controller,
+                                   selected: i == state.selection, running: running)
                             .id(i)
+                            .allowsHitTesting(!running)
                             .onTapGesture(count: 2) { controller.activateResult(i) }
                             .onTapGesture { controller.selectResult(i) }
                     }
@@ -291,6 +298,8 @@ private struct ResultLine: View {
     let item: ResultItem
     let controller: LauncherController
     let selected: Bool
+    /// A routine that is running cannot be opened or started again.
+    let running: Bool
 
     var body: some View {
         HStack(spacing: 14) {
@@ -311,6 +320,7 @@ private struct ResultLine: View {
                     .help(L("The script is missing."))
             }
         }
+        .opacity(running ? 0.5 : 1)
         .padding(.horizontal, 10)
         .frame(height: Metrics.resultRow)
         .background(selected ? RowHighlight() : nil)
@@ -358,6 +368,7 @@ private struct ResultLine: View {
 
     private var trailing: String? {
         guard case .action(let action) = item, action.isRoutine else { return nil }
+        if running { return L("Running…") }
         return action.manifest.schedule?.summary ?? L("No schedule")
     }
 
@@ -374,6 +385,80 @@ private struct ResultLine: View {
             if let trailing { parts.append(trailing) }
             return parts.joined(separator: ", ")
         }
+    }
+}
+
+// MARK: - Running routines
+
+/// Routines running beside the launcher, as chips like the action strip's.
+private struct RoutineActivityStrip: View {
+    let controller: LauncherController
+    let activity: [RoutineActivity]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(activity) { item in
+                    RoutineActivityChip(
+                        item: item,
+                        onOpen: { controller.clickRoutineChip(item.routine) },
+                        onCancel: { controller.cancelRoutine(item.routine) }
+                    )
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .frame(height: Metrics.routineStripHeight - 1)
+    }
+}
+
+private struct RoutineActivityChip: View {
+    let item: RoutineActivity
+    let onOpen: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if item.status == .running {
+                // Not a button: a running routine cannot be opened or started again.
+                PinnedChip(action: item.routine)
+                    .opacity(0.6)
+                    .accessibilityLabel("\(item.routine.name), \(L("Running…"))")
+                ProgressView().controlSize(.small)
+                TimelineView(.periodic(from: item.startedAt, by: 1)) { tick in
+                    Text(verbatim: "\(max(0, Int(tick.date.timeIntervalSince(item.startedAt))))s")
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Button(action: onCancel) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .help(L("Cancel"))
+                .accessibilityLabel("\(L("Cancel")), \(item.routine.name)")
+            } else {
+                let failed = item.status == .failed
+                Button(action: onOpen) {
+                    HStack(spacing: 6) {
+                        PinnedChip(action: item.routine)
+                        Image(systemName: failed ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(failed ? Tint.launcherError : Color.green)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .help(L("view result"))
+                .accessibilityLabel("\(item.routine.name), \(failed ? L("Failed") : L("Succeeded")), \(L("view result"))")
+            }
+        }
+        .fixedSize()
     }
 }
 
@@ -468,6 +553,8 @@ private struct HintFooter: View {
             switch state.selectedItem {
             case .app?:
                 list.append(Hint(keys: ["↵"], label: L("open"), tap: { controller.send(.enter) }))
+            case .action(let a)? where state.isRoutineRunning(a.id):
+                break
             case .action(let a)? where a.isRoutine:
                 list.append(Hint(keys: ["↵"], label: L("view result"), tap: { controller.send(.enter) }))
             case .action?:
@@ -497,11 +584,13 @@ private struct HintFooter: View {
                 if lineCount > 1 {
                     list.append(Hint(keys: ["⌘", "⇧", "C"], label: L("copy all"), tap: { controller.send(.copyAll) }))
                 }
-                if state.pinned?.isRoutine == true {
+                if canRerunRoutine {
                     list.append(Hint(keys: ["⌘", "↵"], label: L("rerun"), help: L("Run again"), tap: { controller.send(.commandEnter) }))
                 }
             } else if state.pinned?.isRoutine == true {
-                list.append(Hint(keys: ["⌘", "↵"], label: L("rerun"), help: L("Run again"), tap: { controller.send(.commandEnter) }))
+                if canRerunRoutine {
+                    list.append(Hint(keys: ["⌘", "↵"], label: L("rerun"), help: L("Run again"), tap: { controller.send(.commandEnter) }))
+                }
                 list.append(Hint(keys: ["esc"], label: L("back"), tap: { controller.send(.escape) }))
             } else {
                 if canRunPinnedOutput {
@@ -511,6 +600,11 @@ private struct HintFooter: View {
             }
             return list
         }
+    }
+
+    private var canRerunRoutine: Bool {
+        guard let pinned = state.pinned, pinned.isRoutine else { return false }
+        return !state.isRoutineRunning(pinned.id)
     }
 
     private var canRunPinnedOutput: Bool {

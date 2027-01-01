@@ -46,6 +46,8 @@
 "open" = "열기";
 "run" = "실행";
 "view result" = "결과 보기";
+"Succeeded" = "성공";
+"Failed" = "실패";
 "rerun" = "재실행";
 "Run again" = "재실행";
 "search" = "검색";

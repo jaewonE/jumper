@@ -30,6 +30,11 @@ final class LauncherController: ObservableObject {
     /// Vertical space available below the query bar for the app grid and output pane.
     @Published var availableBodyHeight: CGFloat = Metrics.outputLimit
 
+    /// `availableBodyHeight` less the running-routines strip when it is up.
+    var bodyHeight: CGFloat {
+        max(0, availableBodyHeight - (state.routineActivity.isEmpty ? 0 : Metrics.routineStripHeight))
+    }
+
     let appIndex = AppIndex()
     let store: ActionStore
     let usage: UsageStore
@@ -77,6 +82,7 @@ final class LauncherController: ObservableObject {
         scheduler.onRunStateChange = { [weak self] in
             DispatchQueue.main.async { [weak self] in
                 self?.routinesVersion += 1
+                self?.syncRoutineActivity()
                 self?.refreshFullDiskAccess()
             }
         }
@@ -244,6 +250,17 @@ final class LauncherController: ObservableObject {
         refocusQuery()
     }
 
+    /// Opens a finished routine's result; a running one does not react.
+    func clickRoutineChip(_ routine: Action) {
+        perform(state.openRoutine(routine))
+        refocusQuery()
+    }
+
+    func cancelRoutine(_ routine: Action) {
+        scheduler.cancelRun(routineID: routine.id)
+        refocusQuery()
+    }
+
     func clickAlertBody() {
         perform(state.openAlert())
     }
@@ -355,9 +372,6 @@ final class LauncherController: ObservableObject {
             case .cancel:
                 processRunner?.cancel()
                 maker?.cancel()
-                if let pinned = state.pinned, pinned.isRoutine {
-                    scheduler.cancelRun(routineID: pinned.id)
-                }
             case .close:
                 closePanel()
             case .copy(let text):
@@ -385,25 +399,23 @@ final class LauncherController: ObservableObject {
         suggestsAISettings = false
         let current = store.routine(id: routine.id) ?? routine
         usage.record(UsageStore.actionKey(current.name))
-        if let join = scheduler.joinIfRunning(current.id) {
-            state.routineRunning(current)
-            busySince = join.startedAt
-            showsRunningStatus = true
-            runTask = Task { [weak self] in
-                guard let self else { return }
-                let outcome = await join.wait()
-                self.busySince = nil
-                self.showsRunningStatus = false
-                let latest = self.store.routine(id: current.id) ?? current
-                self.perform(self.state.runFinished(latest, outcome: outcome, visible: self.isPanelVisible()))
-                self.panelDidChangeContent()
-            }
-            panelDidChangeContent()
+        syncRoutineActivity()
+        guard !state.isRoutineRunning(current.id) else {
+            // It started just now, or an alert pointed at it: its chip shows the progress.
+            if state.pinned?.id == current.id { state.reset() }
             return
         }
         let saved = current.directory.flatMap { scheduler.stateStore.loadOutput(for: $0) }
         state.showRoutineOutput(current, saved: saved, visible: isPanelVisible())
         panelDidChangeContent()
+    }
+
+    /// Puts the running chips in line with the scheduler.
+    private func syncRoutineActivity() {
+        let running = scheduler.runningRoutines.compactMap { run in
+            store.routine(id: run.id).map { RoutineActivity(routine: $0, startedAt: run.startedAt) }
+        }
+        state.setRunningRoutines(running)
     }
 
     /// Read-only query bar placeholder when a routine is pinned:
@@ -462,21 +474,12 @@ final class LauncherController: ObservableObject {
         usage.record(UsageStore.actionKey(action.name))
         if action.isRoutine {
             let started = Date()
-            busySince = started
-            showsRunningStatus = false
             Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 150_000_000)
-                guard let self, self.busySince == started, self.state.phase == .running else { return }
-                self.showsRunningStatus = true
-            }
-            runTask = Task { [weak self] in
                 guard let self else { return }
                 let outcome = await self.scheduler.runNow(action)
-                self.busySince = nil
-                self.showsRunningStatus = false
+                self.syncRoutineActivity()
                 let latest = self.store.routine(id: action.id) ?? action
-                self.perform(self.state.runFinished(latest, outcome: outcome, visible: self.isPanelVisible()))
-                self.panelDidChangeContent()
+                self.state.routineFinished(latest, startedAt: started, outcome: outcome)
             }
             return
         }

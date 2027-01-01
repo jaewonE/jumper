@@ -79,12 +79,6 @@ final class RoutineScheduler {
         }
     }
 
-    /// Handle for joining an already-running routine without ever starting a new one.
-    struct ActiveRunJoin {
-        let startedAt: Date
-        let wait: () async -> ActionOutcome
-    }
-
     private enum ScheduleDecision {
         case future(Date)
         case dueNow(scheduledFor: Date)
@@ -123,6 +117,14 @@ final class RoutineScheduler {
     func isRunning(_ routineID: String) -> Bool {
         lock.lock(); defer { lock.unlock() }
         return activeRuns[routineID] != nil
+    }
+
+    /// Every routine running now, scheduled or direct, oldest first.
+    var runningRoutines: [(id: String, startedAt: Date)] {
+        lock.lock(); defer { lock.unlock() }
+        return activeRuns.values
+            .map { (id: $0.routineID, startedAt: $0.startedAt) }
+            .sorted { ($0.startedAt, $0.id) < ($1.startedAt, $1.id) }
     }
 
     init(
@@ -351,35 +353,6 @@ final class RoutineScheduler {
 
         if let nextLaunch {
             launch(routine: nextLaunch.routine, activeRun: nextLaunch.activeRun, scheduledFor: nextLaunch.scheduledFor)
-        }
-    }
-
-    /// Atomically checks whether `routineID` is currently running. If so, returns
-    /// its actual start time and a waiter for its outcome; otherwise returns nil
-    /// without launching a new execution.
-    func joinIfRunning(_ routineID: String) -> ActiveRunJoin? {
-        lock.lock()
-        guard let existing = activeRuns[routineID] else {
-            lock.unlock()
-            return nil
-        }
-        let started = existing.startedAt
-        lock.unlock()
-        return ActiveRunJoin(startedAt: started) { [weak self] in
-            await withCheckedContinuation { cont in
-                guard let self else {
-                    cont.resume(returning: existing.finishedOutcome ?? ActionOutcome(kind: .cancelled, output: "", errorOutput: ""))
-                    return
-                }
-                self.lock.lock()
-                if let done = existing.finishedOutcome {
-                    self.lock.unlock()
-                    cont.resume(returning: done)
-                    return
-                }
-                existing.waiters.append(cont)
-                self.lock.unlock()
-            }
         }
     }
 

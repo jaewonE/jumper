@@ -64,9 +64,12 @@ final class SelfTestRunner {
     private func show() async {
         // The clipboard is put back as it was at the end.
         let savedClipboard = NSPasteboard.general.string(forType: .string)
+        let clipboardCount = NSPasteboard.general.changeCount
         defer {
-            NSPasteboard.general.clearContents()
-            if let savedClipboard { NSPasteboard.general.setString(savedClipboard, forType: .string) }
+            if NSPasteboard.general.changeCount != clipboardCount {
+                NSPasteboard.general.clearContents()
+                if let savedClipboard { NSPasteboard.general.setString(savedClipboard, forType: .string) }
+            }
         }
         QueryFieldEditor.trace = { [weak self] s in self?.note("  trace: \(s)") }
         panel.showPanel()
@@ -112,7 +115,7 @@ final class SelfTestRunner {
                 note("  running status shown \(controller.showsRunningStatus) panel height \(panel.frame.height) key \(panel.isKeyWindow) responder \(panel.firstResponder.map { String(describing: Swift.type(of: $0)) } ?? "nil")")
             } else if step.hasPrefix("key:") {
                 let key = String(step.dropFirst(4))
-                let k: LauncherKey? = ["tab": .tab, "enter": .enter, "down": .down, "esc": .escape][key]
+                let k: LauncherKey? = ["tab": .tab, "enter": .enter, "cmdenter": .commandEnter, "down": .down, "esc": .escape][key]
                 if let k { controller.send(k) }
             } else if step.hasPrefix("text:") {
                 controller.queryField?.stringValue = String(step.dropFirst(5))
@@ -122,6 +125,9 @@ final class SelfTestRunner {
                 // A background-launched test process may not be allowed to
                 // come forward; lift the window so it can be captured.
                 NSApp.windows.first { $0.title == L(SettingsWindow.title) }?.level = NSWindow.Level(NSWindow.Level.floating.rawValue + 1)
+            } else if step == "chip" {
+                // Clicks the first routine chip; a running one must not react.
+                if let item = controller.state.routineActivity.first { controller.clickRoutineChip(item.routine) }
             } else if step == "access" {
                 controller.openFullDiskAccessGuide(controller.store.routines.first?.id)
             } else if step.hasPrefix("wait:") {
@@ -135,6 +141,7 @@ final class SelfTestRunner {
                 case .web(let q): return "web(\(q))"
                 }
             }
+            note("  routines \(controller.state.routineActivity.map { "\($0.routine.name) \($0.status)" })")
             note("step \(step): phase \(controller.state.phase) query “\(controller.state.query)” pinned \(controller.state.pinned?.name ?? "-") results \(names) output \(controller.state.output.map { o in "lines \(o.lines.count), first “\(o.lines.first?.prefix(40) ?? "")”, answer \(o.answer?.prefix(80).description ?? "-"), error \(o.error?.prefix(120).description ?? "-")" } ?? "-")")
         }
         await sleep(Double(ProcessInfo.processInfo.environment["JUMPER_SELFTEST_HOLD"] ?? "") ?? 3)

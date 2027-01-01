@@ -53,6 +53,18 @@ struct FirstScreenContext: Equatable {
     var visibleApps: [AppEntry] { showsAppGrid ? apps : [] }
 }
 
+/// A routine run shown as a chip above the footer. Routines run beside the
+/// launcher's screens, so they are never a `LauncherState.Phase`.
+struct RoutineActivity: Equatable, Identifiable {
+    enum Status: Equatable { case running, succeeded, failed }
+
+    let routine: Action
+    let startedAt: Date
+    var status: Status = .running
+
+    var id: String { routine.id }
+}
+
 /// Things the state asks the app to do.
 enum LauncherEffect: Equatable {
     case openApp(AppEntry)
@@ -101,6 +113,10 @@ struct LauncherState {
     private(set) var firstScreen = FirstScreenContext()
     /// True once the current `firstScreen.alert` has actually appeared on screen.
     private(set) var alertConsumed = false
+
+    /// Routines running now, and reruns from the launcher that ended and
+    /// whose result has not been opened yet.
+    private(set) var routineActivity: [RoutineActivity] = []
 
     /// Last selected action chip index, restored when moving up from the grid's first row.
     private var lastActionIndex = 0
@@ -173,6 +189,42 @@ struct LauncherState {
     var keepsWindowOpen: Bool {
         if case .making = phase { return true }
         return runningFromMake || stickyAfterMake
+    }
+
+    // MARK: - Routine activity
+
+    func isRoutineRunning(_ id: String) -> Bool {
+        routineActivity.contains { $0.id == id && $0.status == .running }
+    }
+
+    /// Replaces the running routines, keeping finished ones that did not start again.
+    mutating func setRunningRoutines(_ running: [RoutineActivity]) {
+        let ids = Set(running.map(\.id))
+        let finished = routineActivity.filter { $0.status != .running && !ids.contains($0.id) }
+        let next = finished + running
+        if next != routineActivity { routineActivity = next }
+    }
+
+    /// A rerun from the launcher ended: its chip stays to open the result.
+    /// A cancelled one leaves nothing behind.
+    mutating func routineFinished(_ routine: Action, startedAt: Date, outcome: ActionOutcome) {
+        guard !isRoutineRunning(routine.id) else { return }
+        routineActivity.removeAll { $0.id == routine.id }
+        let status: RoutineActivity.Status
+        switch outcome.kind {
+        case .cancelled: return
+        case .success: status = .succeeded
+        case .failure: status = .failed
+        }
+        routineActivity.append(RoutineActivity(routine: routine, startedAt: startedAt, status: status))
+    }
+
+    /// Opens a routine's last result, or does nothing while it is running
+    /// or while an action or `make` has the launcher.
+    mutating func openRoutine(_ routine: Action) -> [LauncherEffect] {
+        guard !isBusy, !isRoutineRunning(routine.id) else { return [] }
+        pin(routine)
+        return [.openRoutine(routine)]
     }
 
     // MARK: - First screen data
@@ -471,10 +523,7 @@ struct LauncherState {
         case .web(let q):
             return [.webSearch(q), .close]
         case .action(let action):
-            if action.isRoutine {
-                pin(action)
-                return [.openRoutine(action)]
-            }
+            if action.isRoutine { return openRoutine(action) }
             // From the list an action runs at once with no input, unless it
             // cannot run without one.
             if action.isMake || action.manifest.input == .required {
@@ -495,8 +544,8 @@ struct LauncherState {
         )
         switch resolution {
         case .pin(let a):
+            if a.isRoutine { return openRoutine(a) }
             pin(a)
-            if a.isRoutine { return [.openRoutine(a)] }
         case .complete(let text, let candidates):
             query = text
             showCandidates(candidates)
@@ -613,8 +662,10 @@ struct LauncherState {
             clearOutput()
             return enterOnPinned(action)
         case .commandEnter:
-            guard action.isRoutine else { return [] }
-            return startRun(action, input: nil)
+            guard action.isRoutine, !isRoutineRunning(action.id) else { return [] }
+            // It runs beside the launcher, which goes back to the first screen.
+            unpin(restoringName: false)
+            return [.run(action, input: nil)]
         case .up:
             if let i = outputSelection { outputSelection = max(0, i - 1) }
             return []
@@ -675,8 +726,6 @@ struct LauncherState {
             if fromMake {
                 show(OutputContent(answer: answer, lines: [], error: L("Cancelled.")), visible: visible)
                 stickyAfterMake = true
-            } else if action.isRoutine {
-                return [.openRoutine(action)]
             } else {
                 phase = .pinned
             }
@@ -684,10 +733,6 @@ struct LauncherState {
         case .success:
             let lines = outcome.lines
             if lines.isEmpty && !fromMake {
-                if action.isRoutine {
-                    show(OutputContent(answer: answer, lines: [], error: nil, emptyMessage: L("No output.")), visible: visible)
-                    return []
-                }
                 // Done, nothing to show.
                 reset()
                 return [.close]
@@ -704,6 +749,7 @@ struct LauncherState {
 
     /// Shows a routine's saved output (or empty/never-run grey placeholder).
     mutating func showRoutineOutput(_ routine: Action, saved: RoutineOutput?, visible: Bool = true) {
+        routineActivity.removeAll { $0.id == routine.id && $0.status != .running }
         pinned = routine
         query = ""
         results = []
@@ -726,18 +772,6 @@ struct LauncherState {
             let error = stderr.isEmpty ? base : stderr + "\n" + base
             show(OutputContent(lines: lines, error: error), visible: visible)
         }
-    }
-
-    /// Shows a routine that is already running (e.g. opened mid-run).
-    mutating func routineRunning(_ routine: Action) {
-        pinned = routine
-        query = ""
-        results = []
-        selection = 0
-        selectionChosen = false
-        output = nil
-        outputSelection = nil
-        phase = .running
     }
 
     /// Completes `make` + optional first run / retry in one step.
@@ -806,6 +840,7 @@ struct LauncherState {
 
     /// The action was deleted.
     mutating func actionRemoved(_ action: Action) {
+        routineActivity.removeAll { $0.id == action.id }
         if pinned?.id == action.id { reset() }
         else { refresh() }
     }
@@ -854,5 +889,7 @@ struct LauncherState {
     mutating func didHide() {
         stickyAfterMake = false
         copied = false
+        // Finished chips were on screen; those that end while hidden show next time.
+        routineActivity.removeAll { $0.status != .running }
     }
 }

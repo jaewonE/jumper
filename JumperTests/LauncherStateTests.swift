@@ -442,31 +442,74 @@ final class LauncherStateTests: XCTestCase {
         XCTAssertEqual(s.output?.lines, ["1 USD = 1,382.50 KRW", "EUR"])
         XCTAssertEqual(s.handle(.enter), [.copy("1 USD = 1,382.50 KRW")])
         XCTAssertEqual(s.handle(.commandEnter), [.run(routine, input: nil)])
-        XCTAssertEqual(s.phase, .running)
-
-        // Rerun with empty output keeps window open and shows "No output.".
-        let afterSilent = s.runFinished(routine, outcome: ActionOutcome(kind: .success, output: "", errorOutput: ""))
-        XCTAssertEqual(afterSilent, [], "Silent routine rerun must not close the window")
-        XCTAssertEqual(s.phase, .output)
-        XCTAssertEqual(s.output?.emptyMessage, L("No output."))
+        XCTAssertNil(s.pinned, "A rerun goes back to the first screen")
+        XCTAssertTrue(s.showsFirstScreen)
+        XCTAssertFalse(s.isFieldReadOnly)
 
         // Esc on routine result returns to empty search.
+        s.showRoutineOutput(routine, saved: saved)
         XCTAssertEqual(s.handle(.escape), [])
         XCTAssertNil(s.pinned)
         XCTAssertEqual(s.query, "")
         XCTAssertEqual(s.phase, .search)
     }
 
-    func testRoutineRunningAndCancelRestoresSavedResult() {
+    func testLauncherWorksWhileRoutineRunsAndThatRoutineCannotBeOpenedTwice() {
         var (s, routine) = makeRoutineState()
-        s.routineRunning(routine)
-        XCTAssertEqual(s.phase, .running)
-        XCTAssertEqual(s.pinned, routine)
-        XCTAssertTrue(s.isFieldReadOnly)
-        XCTAssertEqual(s.handle(.escape), [.cancel])
+        let running = RoutineActivity(routine: routine, startedAt: Date())
+        s.showRoutineOutput(routine, saved: nil)
+        s.setRunningRoutines([running])
+        XCTAssertEqual(s.handle(.commandEnter), [], "A routine started while its result is open cannot run again")
+        _ = s.handle(.escape)
 
-        let fx = s.runFinished(routine, outcome: ActionOutcome(kind: .cancelled, output: "", errorOutput: ""))
-        XCTAssertEqual(fx, [.openRoutine(routine)], "Cancelling a routine run restores its previous saved result")
+        // Search still works; the running routine does not react to Enter, Tab or a chip click.
+        s.setQuery("fx")
+        XCTAssertEqual(s.selectedItem, .action(routine))
+        XCTAssertEqual(s.handle(.enter), [])
+        XCTAssertEqual(s.handle(.tab), [])
+        XCTAssertEqual(s.openRoutine(routine), [])
+        XCTAssertNil(s.pinned)
+        XCTAssertEqual(s.query, "fx")
+
+        // Other actions run as usual.
+        s.setQuery("youtube")
+        XCTAssertEqual(s.handle(.enter), [.run(youtube, input: nil)])
+        XCTAssertTrue(s.isRoutineRunning(routine.id))
+
+        // When it ends, its chip waits until the running action is over.
+        s.setRunningRoutines([])
+        s.routineFinished(routine, startedAt: running.startedAt,
+                          outcome: ActionOutcome(kind: .success, output: "ok", errorOutput: ""))
+        XCTAssertEqual(s.routineActivity.map(\.status), [.succeeded])
+        XCTAssertEqual(s.openRoutine(routine), [], "A chip does not take over a running action")
+        XCTAssertEqual(s.runFinished(youtube, outcome: ActionOutcome(kind: .cancelled, output: "", errorOutput: "")), [])
+        XCTAssertEqual(s.openRoutine(routine), [.openRoutine(routine)])
+        s.showRoutineOutput(routine, saved: nil)
+        XCTAssertTrue(s.routineActivity.isEmpty, "Opening the result clears its chip")
+    }
+
+    func testRoutineChipsAfterCancelFailureRestartAndHide() {
+        var (s, routine) = makeRoutineState()
+        let start = Date()
+        s.routineFinished(routine, startedAt: start, outcome: ActionOutcome(kind: .cancelled, output: "", errorOutput: ""))
+        XCTAssertTrue(s.routineActivity.isEmpty, "A cancelled run leaves no chip")
+
+        s.routineFinished(routine, startedAt: start, outcome: ActionOutcome(kind: .failure("x"), output: "", errorOutput: ""))
+        XCTAssertEqual(s.routineActivity.map(\.status), [.failed])
+        s.setRunningRoutines([])
+        XCTAssertEqual(s.routineActivity.map(\.status), [.failed], "Another routine's change keeps it")
+        s.setRunningRoutines([RoutineActivity(routine: routine, startedAt: start)])
+        XCTAssertEqual(s.routineActivity.map(\.status), [.running], "Starting again replaces it")
+        s.didHide()
+        s.prepareForShow()
+        XCTAssertTrue(s.isRoutineRunning(routine.id), "A running chip survives closing and reopening")
+
+        s.setRunningRoutines([])
+        s.routineFinished(routine, startedAt: start, outcome: ActionOutcome(kind: .failure("x"), output: "", errorOutput: ""))
+        s.prepareForShow()
+        XCTAssertEqual(s.routineActivity.map(\.status), [.failed], "One that ended while hidden is shown on reopen")
+        s.didHide()
+        XCTAssertTrue(s.routineActivity.isEmpty)
     }
 
     func testMakeRetryStageKeepsWindowOpenAndSurvivesReopen() {
