@@ -74,6 +74,15 @@ struct FixableWarning: View {
     }
 }
 
+/// Shown beside a result that macOS blocked, leading to the guide.
+struct FullDiskAccessNotice: View {
+    let allow: () -> Void
+
+    var body: some View {
+        FixableWarning(text: L("macOS blocked this: Jumper needs Full Disk Access."), buttonTitle: L("Set up…"), fix: allow)
+    }
+}
+
 /// A row of the Settings sidebar.
 struct SidebarButton: View {
     let section: SettingsSection

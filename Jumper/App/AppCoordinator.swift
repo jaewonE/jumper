@@ -11,6 +11,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
     private var shortcut: GlobalShortcut!
     private var statusMenu: StatusMenu!
     private var settings: SettingsWindow?
+    private var accessGuide: FullDiskAccessGuide!
     private var configWatch: AnyCancellable?
     private var languageWatch: AnyCancellable?
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -31,6 +32,12 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
         controller.openSettings = { [weak self] in self?.showSettings(section: nil) }
         controller.openAISettings = { [weak self] in self?.showSettings(section: .ai) }
         controller.openRoutineSettings = { [weak self] id in self?.showSettings(section: .routines, routineID: id) }
+
+        accessGuide = FullDiskAccessGuide(controller: controller)
+        controller.openFullDiskAccessGuide = { [weak self] id in
+            self?.panel.hidePanel()
+            self?.accessGuide.present(routineID: id)
+        }
 
         shortcut = GlobalShortcut(title: controller.config.hotkey) { [weak self] in self?.panel.toggle() }
         statusMenu = StatusMenu(handlers: .init(
@@ -55,6 +62,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
                 self?.settings?.relocalize()
             }
 
+        accessGuide.resumeIfInterrupted()
         SelfTest.startIfRequested(panel: panel, controller: controller)
     }
 
@@ -67,6 +75,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         if panel?.isVisible == true { panel.rememberPosition() }
+        accessGuide?.willQuit()
         controller?.scheduler.stop()
         for token in workspaceObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(token)

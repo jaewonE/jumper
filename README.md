@@ -60,6 +60,8 @@ A routine is a script with no text input that runs automatically in the backgrou
 - **Two schedule modes**: run on a calendar **Schedule** (daily, every N days, weekly, monthly, yearly) or **After last run** (an interval after the previous run ends).
 - **Alerts**: scheduled failures stay in a red banner at the top of the launcher until you dismiss them or open **Settings → Routines**; scheduled successes appear once in a blue banner.
 
+Scripts that read other apps' data, such as KakaoTalk chats, need **Full Disk Access**. When one is blocked, click **Set up…** beside the result and drag the Jumper icon into the list. After updating Jumper, remove it from that list and drag it in again.
+
 Routines only run while Jumper is open and never wake a sleeping Mac. Turn on **Launch at login** in **Settings → General**, and pick how missed runs are handled in **Settings → Routines**.
 
 ## More

@@ -122,6 +122,8 @@ final class SelfTestRunner {
                 // A background-launched test process may not be allowed to
                 // come forward; lift the window so it can be captured.
                 NSApp.windows.first { $0.title == L(SettingsWindow.title) }?.level = NSWindow.Level(NSWindow.Level.floating.rawValue + 1)
+            } else if step == "access" {
+                controller.openFullDiskAccessGuide(controller.store.routines.first?.id)
             } else if step.hasPrefix("wait:") {
                 await sleep(Double(step.dropFirst(5)) ?? 1)
             }

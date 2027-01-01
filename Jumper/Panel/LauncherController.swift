@@ -47,6 +47,10 @@ final class LauncherController: ObservableObject {
     var openSettings: () -> Void = {}
     var openAISettings: () -> Void = {}
     var openRoutineSettings: (String?) -> Void = { _ in }
+    /// Set by the app: open the Full Disk Access guide, for a routine that needs it.
+    var openFullDiskAccessGuide: (String?) -> Void = { _ in }
+    /// As of the last refresh; looked at again when a window opens or a run ends.
+    @Published private(set) var hasFullDiskAccess = FullDiskAccess.isGranted()
     /// The last `make` failed in a way Settings → AI can fix.
     @Published private(set) var suggestsAISettings = false
 
@@ -73,6 +77,7 @@ final class LauncherController: ObservableObject {
         scheduler.onRunStateChange = { [weak self] in
             DispatchQueue.main.async { [weak self] in
                 self?.routinesVersion += 1
+                self?.refreshFullDiskAccess()
             }
         }
         state = LauncherState(
@@ -262,6 +267,7 @@ final class LauncherController: ObservableObject {
     // MARK: - Panel lifecycle
 
     func willShow() {
+        refreshFullDiskAccess()
         let storeChanged = store.reload()
         let loadedConfig = JumperConfig.load()
         if loadedConfig != config { config = loadedConfig }
@@ -491,6 +497,7 @@ final class LauncherController: ObservableObject {
             self.busySince = nil
             self.showsRunningStatus = false
             self.processRunner = nil
+            self.refreshFullDiskAccess()
             self.perform(self.state.runFinished(action, outcome: outcome, visible: self.isPanelVisible()))
             self.panelDidChangeContent()
         }
@@ -535,6 +542,44 @@ final class LauncherController: ObservableObject {
                 self.state.makeFailed(failure?.message ?? error.localizedDescription, visible: self.isPanelVisible())
             }
             self.panelDidChangeContent()
+        }
+    }
+
+    // MARK: - Full Disk Access
+
+    func refreshFullDiskAccess() {
+        let now = FullDiskAccess.isGranted()
+        if now != hasFullDiskAccess { hasFullDiskAccess = now }
+    }
+
+    /// Whether to offer the guide beside a result that says it lacked access.
+    func needsFullDiskAccess(_ texts: [String], failed: Bool) -> Bool {
+        !hasFullDiskAccess && FullDiskAccess.isBlamed(in: texts, failed: failed)
+    }
+
+    /// The same for what the launcher is showing.
+    var outputNeedsFullDiskAccess: Bool {
+        guard let output = state.output else { return false }
+        return needsFullDiskAccess([output.lines.suffix(50).joined(separator: "\n"), output.error ?? ""],
+                                   failed: output.error != nil)
+    }
+
+    /// Runs the routine that was stopped, showing it in Settings. One that
+    /// was paused starts its schedule if the run succeeds, as after `make`.
+    func runAfterFullDiskAccess(_ routine: Action) {
+        guard let current = store.routine(id: routine.id) else { return }
+        openRoutineSettings(current.id)
+        usage.record(UsageStore.actionKey(current.name))
+        Task { [weak self] in
+            guard let self else { return }
+            let outcome = await self.scheduler.runNow(current)
+            guard outcome.kind == .success, !FullDiskAccess.isBlamed(for: outcome),
+                  let latest = self.store.routine(id: current.id),
+                  latest.manifest.schedule != nil, !latest.isEnabled else { return }
+            var m = latest.manifest
+            m.enabled = nil
+            try? self.store.update(latest, with: m)
+            self.actionsChanged()
         }
     }
 

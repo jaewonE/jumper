@@ -103,13 +103,14 @@ final class RoutineMakeRetryTests: XCTestCase {
         makeCalendar().date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 8, minute: 0))!
     }
 
-    private func maker(_ claude: String) -> ActionMaker {
+    private func maker(_ claude: String, hasFullDiskAccess: Bool = true) -> ActionMaker {
         ActionMaker(
             store: store,
             config: claudeConfig,
             executable: claude,
             now: { self.fixedNow() },
-            calendar: { self.makeCalendar() }
+            calendar: { self.makeCalendar() },
+            hasFullDiskAccess: { hasFullDiskAccess }
         )
     }
 
@@ -258,6 +259,23 @@ final class RoutineMakeRetryTests: XCTestCase {
         XCTAssertEqual(result.outcome?.errorOutput.trimmingCharacters(in: .whitespacesAndNewlines), "err2")
         XCTAssertEqual(result.retryNote, "Retried once, but it still failed.")
         XCTAssertFalse(result.action.isEnabled, "Routine must remain disabled after retry failure")
+    }
+
+    func testMissingFullDiskAccessIsNotSentToTheAI() async throws {
+        let blocked = envelope(draftDict(name: "chat", kind: "routine", script: "echo 'Operation not permitted' >&2; exit 1"))
+        let result = try await maker(fakeClaude([blocked, blocked]), hasFullDiskAccess: false)
+            .makeAndRun(prompt: "daily chat", mode: .auto, autoRun: true)
+        XCTAssertEqual(callCount(), 1)
+        XCTAssertFalse(result.action.isEnabled)
+    }
+
+    func testSameErrorWithFullDiskAccessIsStillRetried() async throws {
+        let result = try await maker(fakeClaude([
+            envelope(draftDict(name: "chat", kind: "routine", script: "echo 'Operation not permitted' >&2; exit 1")),
+            envelope(draftDict(name: "chat", kind: "routine", script: "echo ok")),
+        ])).makeAndRun(prompt: "daily chat", mode: .auto, autoRun: true)
+        XCTAssertEqual(callCount(), 2)
+        XCTAssertEqual(result.outcome?.kind, .success)
     }
 
     func testRetrySyntaxErrorKeepsOriginalScriptAndErrorWithoutThirdCall() async throws {

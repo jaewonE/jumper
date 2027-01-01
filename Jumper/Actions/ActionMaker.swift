@@ -242,14 +242,18 @@ final class ActionMaker: @unchecked Sendable {
     private var scriptCancel: (() -> Void)?
     private var cancelled = false
 
+    private let hasFullDiskAccess: () -> Bool
+
     init(
         store: ActionStore,
         config: JumperConfig,
         executable: String? = nil,
         families: (() async throws -> [ModelFamily])? = nil,
         now: @escaping () -> Date = { Date() },
-        calendar: @escaping () -> Calendar = { RoutineSchedule.gregorianCalendar() }
+        calendar: @escaping () -> Calendar = { RoutineSchedule.gregorianCalendar() },
+        hasFullDiskAccess: @escaping () -> Bool = FullDiskAccess.isGranted
     ) {
+        self.hasFullDiskAccess = hasFullDiskAccess
         self.store = store
         self.config = config
         self.executableOverride = executable
@@ -375,7 +379,10 @@ final class ActionMaker: @unchecked Sendable {
             )
         }
 
-        if firstOutcome.kind == .cancelled || firstOutcome.ending?.isRetryableRuntimeError != true {
+        // Without Full Disk Access no change to the script can help; asked to
+        // fix it, the AI tends to hide the failure instead.
+        let lacksAccess = FullDiskAccess.isBlamed(for: firstOutcome) && !hasFullDiskAccess()
+        if lacksAccess || firstOutcome.kind == .cancelled || firstOutcome.ending?.isRetryableRuntimeError != true {
             return RunResult(
                 action: made.action,
                 finalAnswer: made.finalAnswer,

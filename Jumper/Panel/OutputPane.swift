@@ -15,12 +15,16 @@ struct OutputPane: View {
     let onCopy: (Int) -> Void
     /// Shown as "Open AI Settings" under an error a setting can fix.
     let onOpenSettings: (() -> Void)?
+    /// Shown as a notice on top when the script lacked Full Disk Access.
+    var onAllowAccess: (() -> Void)? = nil
+
+    private static let noticeHeight: CGFloat = 56
 
     static let lineCharacterLimit = 10_000
     static let errorCharacterLimit = 6000
 
     private var innerHeight: CGFloat {
-        max(0, maxHeight - Metrics.gutter * 2)
+        max(0, maxHeight - Metrics.gutter * 2 - (onAllowAccess != nil ? Self.noticeHeight : 0))
     }
 
     private var hasAnswer: Bool { !(output.answer ?? "").isEmpty }
@@ -46,6 +50,9 @@ struct OutputPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let onAllowAccess {
+                FullDiskAccessNotice(allow: onAllowAccess).padding(.horizontal, 16)
+            }
             if let answer = output.answer, !answer.isEmpty {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "sparkle").foregroundStyle(Color.accentColor)

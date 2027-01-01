@@ -138,6 +138,20 @@ struct GeneralPage: View {
                 }
             }
             Panel {
+                VStack(spacing: 4) {
+                    LabeledLine(title: L("Full Disk Access")) {
+                        if controller.hasFullDiskAccess {
+                            Label(L("Allowed"), systemImage: "checkmark.circle.fill")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Button(L("Set up…")) { controller.openFullDiskAccessGuide(nil) }
+                        }
+                    }
+                    Footnote(text: L("Only for actions and routines that read other apps’ data, such as KakaoTalk chats or Mail."))
+                }
+            }
+            Panel {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L("Web search address")).font(.system(size: 14))
                     TextField(JumperConfig.defaultSearchURL, text: $searchAddress)
@@ -149,6 +163,7 @@ struct GeneralPage: View {
             }
         }
         .onAppear {
+            controller.refreshFullDiskAccess()
             shortcut = coordinator.currentShortcutTitle
             searchAddress = controller.config.searchURL
         }

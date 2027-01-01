@@ -187,6 +187,9 @@ struct RoutinesPage: View {
                 if let runError = maker.runError, !runError.isEmpty {
                     Footnote(text: runError, color: Tint.settingsError)
                 }
+                if let blocked = maker.blockedRoutineID, !controller.hasFullDiskAccess {
+                    FullDiskAccessNotice { controller.openFullDiskAccessGuide(blocked) }
+                }
                 if let error = maker.error {
                     Footnote(text: error.message, color: Tint.settingsError)
                 }
@@ -310,6 +313,8 @@ final class RoutinesMake: ObservableObject {
     @Published private(set) var runError: String?
     @Published private(set) var error: AIError?
     @Published private(set) var suggestsSettings = false
+    /// The new routine, when its first run lacked Full Disk Access.
+    @Published private(set) var blockedRoutineID: String?
 
     private var activeMaker: ActionMaker?
 
@@ -322,6 +327,7 @@ final class RoutinesMake: ObservableObject {
         runError = nil
         error = nil
         suggestsSettings = false
+        blockedRoutineID = nil
         status = ActionMaker.Stage.generating.label
         statusDetail = nil
 
@@ -364,6 +370,10 @@ final class RoutinesMake: ObservableObject {
                     self.runError = L("Cancelled.")
                 }
                 self.suggestsSettings = result.retrySuggestsSettings
+                if let outcome = result.outcome, FullDiskAccess.isBlamed(for: outcome) {
+                    controller.refreshFullDiskAccess()
+                    self.blockedRoutineID = result.action.id
+                }
                 self.prompt = ""
                 done(result.action)
             } catch {
@@ -789,6 +799,11 @@ private struct RoutineEditor: View {
                         .font(.system(size: 11).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
+            }
+
+            if let out = lastOutput,
+               controller.needsFullDiskAccess([out.stdout, out.stderr], failed: !out.succeeded) {
+                FullDiskAccessNotice { controller.openFullDiskAccessGuide(routine.id) }
             }
 
             VStack(alignment: .leading, spacing: 4) {

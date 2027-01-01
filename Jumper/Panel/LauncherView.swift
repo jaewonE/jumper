@@ -59,7 +59,10 @@ struct LauncherView: View {
                 OutputPane(output: output, selected: state.outputSelection,
                            maxHeight: controller.availableBodyHeight,
                            onCopy: { controller.copyOutputLine($0) },
-                           onOpenSettings: controller.suggestsAISettings ? { controller.openAISettings() } : nil)
+                           onOpenSettings: controller.suggestsAISettings ? { controller.openAISettings() } : nil,
+                           onAllowAccess: controller.outputNeedsFullDiskAccess ? {
+                               controller.openFullDiskAccessGuide(state.pinned?.isRoutine == true ? state.pinned?.id : nil)
+                           } : nil)
             }
         }
     }

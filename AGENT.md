@@ -237,6 +237,12 @@ Actions, routines and the built-in `make` share one case-insensitive namespace:
 
 Jumper does not need Accessibility or Input Monitoring permission. An action's or routine's script may touch protected folders or other apps; macOS then asks for permission in Jumper's name.
 
+**Full Disk Access** is the exception: macOS never asks for it and does not list Jumper by itself. It is needed only by scripts that read other apps' data (KakaoTalk chats, Mail, Messages). When a result names the permission, or a run fails with `Operation not permitted` or `authorization denied`, and Jumper does not have it, a **Set up…** button appears beside the result (also in Settings → General). It opens the right page of System Settings with a small window holding Jumper's icon to drag into the list; the window notices when access is on and offers to run the stopped routine again.
+
+- `make` does not send such a failure to the AI for a fix, since no change to the script can help.
+- Releases are ad-hoc signed, so macOS ties the permission to one exact build. After updating Jumper, remove it from the list with **−** and drag it in again.
+- A script that needs it should exit non-zero and mention `Full Disk Access` in its output.
+
 > Another Mac app called Jumper (a video search tool) exists. If both are installed, they both want `/Applications/Jumper.app`.
 
 ## Build from source
