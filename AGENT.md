@@ -47,7 +47,7 @@ Drag the launcher by the query bar (while it has no text, or beside the text) or
 
 Settings → General → **Open launcher at**:
 
-- **Top center** (default): on the screen with the mouse, centred, with the launcher's top edge an eighth of the way down. It returns there each time it opens, even after being dragged.
+- **Top center** (default): on the screen with the mouse, centred, with the height the first screen leaves free split 1:2 above and below it. It returns there each time it opens, even after being dragged.
 - **Last position**: where it was when it last closed, also after a restart. If that place is no longer on a screen, it opens at the top centre.
 
 ### Settings and the menu bar

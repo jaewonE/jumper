@@ -146,10 +146,16 @@ final class LauncherPanel: NSPanel {
             activeVisibleFrame: activeScreen.visibleFrame,
             visibleFrames: screens.map(\.visibleFrame),
             panelWidth: frame.width,
+            panelHeight: firstScreenHeight,
             barHeight: Metrics.barHeight
         )
         topEdge = CGFloat(position.top)
         setFrameOrigin(NSPoint(x: CGFloat(position.x), y: CGFloat(position.top) - frame.height))
+    }
+
+    private var firstScreenHeight: CGFloat {
+        let screen = controller.state.firstScreen
+        return Metrics.firstScreenHeight(hasActions: !screen.actions.isEmpty, showsGrid: screen.showsAppGrid)
     }
 
     private func screenForPanel() -> NSScreen? {
@@ -167,7 +173,7 @@ final class LauncherPanel: NSPanel {
     /// Shrinks the grid and output height caps when the screen below `topEdge` is short.
     private func updateContentHeightLimit() {
         guard let area = screenForPanel()?.visibleFrame else { return }
-        let top = topEdge ?? CGFloat(PanelPosition.topCenter(in: area, panelWidth: frame.width).top)
+        let top = topEdge ?? CGFloat(PanelPosition.topCenter(in: area, panelWidth: frame.width, panelHeight: firstScreenHeight).top)
         // Reserve room for the query bar, hairline, footer and a bottom margin.
         let reserved: CGFloat = Metrics.barHeight + 60
         let available = max(0, top - area.minY - reserved)

@@ -93,25 +93,39 @@ final class BrokenFileTests: XCTestCase {
         XCTAssertEqual(brokenCopies(in: tmp.url, prefix: "config.json").count, 1)
     }
 
-    func testTopCenterPlacementCenteredAndOneEighthDown() {
+    func testTopCenterPlacementSplitsFreeHeightOneToTwo() {
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let pos = PanelPosition.topCenter(in: screen, panelWidth: 680)
+        let pos = PanelPosition.topCenter(in: screen, panelWidth: 680, panelHeight: 540)
         XCTAssertEqual(pos.x, 380, accuracy: 0.001)
-        XCTAssertEqual(pos.top, 787.5, accuracy: 0.001)
+        XCTAssertEqual(pos.top, 780, accuracy: 0.001)
+    }
+
+    func testTopCenterKeepsTheSameRatioOnAnyScreen() {
+        for height in [700.0, 870, 1050, 1410, 1890] {
+            for panel in [96.0, 546] {
+                let screen = CGRect(x: 0, y: 40, width: 1080, height: height)
+                let top = PanelPosition.topCenter(in: screen, panelWidth: 680, panelHeight: panel).top
+                let above = screen.maxY - top, below = top - panel - screen.minY
+                XCTAssertEqual(below, above * 2, accuracy: 0.001, "\(height) \(panel)")
+            }
+        }
+        // Too short for the whole launcher: it starts at the top and the grid shrinks.
+        let short = CGRect(x: 0, y: 0, width: 1024, height: 500)
+        XCTAssertEqual(PanelPosition.topCenter(in: short, panelWidth: 680, panelHeight: 546).top, 500)
     }
 
     func testTopCenterAccountsForMenuBarAndDock() {
         // 1440x900 screen with 25pt menu bar at top and 65pt Dock at bottom -> visible height 810.
         let bottomDock = CGRect(x: 0, y: 65, width: 1440, height: 810)
-        let p1 = PanelPosition.topCenter(in: bottomDock, panelWidth: 680)
+        let p1 = PanelPosition.topCenter(in: bottomDock, panelWidth: 680, panelHeight: 540)
         XCTAssertEqual(p1.x, 380, accuracy: 0.001)
-        XCTAssertEqual(p1.top, 875 - 101.25, accuracy: 0.001)
+        XCTAssertEqual(p1.top, 875 - 90, accuracy: 0.001)
 
         // 1440x900 screen with 25pt menu bar and 70pt Dock on the left -> visible width 1370.
         let leftDock = CGRect(x: 70, y: 0, width: 1370, height: 875)
-        let p2 = PanelPosition.topCenter(in: leftDock, panelWidth: 680)
+        let p2 = PanelPosition.topCenter(in: leftDock, panelWidth: 680, panelHeight: 540)
         XCTAssertEqual(p2.x, 70 + 1370.0 / 2 - 340, accuracy: 0.001)
-        XCTAssertEqual(p2.top, 875 - 875.0 / 8, accuracy: 0.001)
+        XCTAssertEqual(p2.top, 875 - 335.0 / 3, accuracy: 0.001)
     }
 
     func testPlacementOnSecondDisplay() {
@@ -122,47 +136,47 @@ final class BrokenFileTests: XCTestCase {
         let onRight = PanelPosition.resolve(
             placement: .topCenter, saved: nil,
             activeVisibleFrame: right, visibleFrames: [primary, right],
-            panelWidth: 680, barHeight: 52
+            panelWidth: 680, panelHeight: 540, barHeight: 52
         )
         XCTAssertEqual(onRight.x, 1440 + 960 - 340, accuracy: 0.001)
-        XCTAssertEqual(onRight.top, 1050 - 131.25, accuracy: 0.001)
+        XCTAssertEqual(onRight.top, 1050 - 170, accuracy: 0.001)
 
         let onLeft = PanelPosition.resolve(
             placement: .topCenter, saved: nil,
             activeVisibleFrame: left, visibleFrames: [primary, left],
-            panelWidth: 680, barHeight: 52
+            panelWidth: 680, panelHeight: 540, barHeight: 52
         )
         XCTAssertEqual(onLeft.x, -1920 + 960 - 340, accuracy: 0.001)
-        XCTAssertEqual(onLeft.top, 1050 - 131.25, accuracy: 0.001)
+        XCTAssertEqual(onLeft.top, 1050 - 170, accuracy: 0.001)
 
         // Last position on a connected second display is preserved even when the mouse is on primary.
         let savedOnRight = PanelPosition(x: 1600, top: 800)
         let resolved = PanelPosition.resolve(
             placement: .lastPosition, saved: savedOnRight,
             activeVisibleFrame: primary, visibleFrames: [primary, right],
-            panelWidth: 680, barHeight: 52
+            panelWidth: 680, panelHeight: 540, barHeight: 52
         )
         XCTAssertEqual(resolved, savedOnRight)
     }
 
     func testLastPositionFallsBackToTopCenterWhenOffScreenOrMissing() {
         let primary = CGRect(x: 0, y: 60, width: 1440, height: 810)
-        let fallback = PanelPosition.topCenter(in: primary, panelWidth: 680)
+        let fallback = PanelPosition.topCenter(in: primary, panelWidth: 680, panelHeight: 540)
 
         // Missing saved position.
         XCTAssertEqual(
-            PanelPosition.resolve(placement: .lastPosition, saved: nil, activeVisibleFrame: primary, visibleFrames: [primary], panelWidth: 680, barHeight: 52),
+            PanelPosition.resolve(placement: .lastPosition, saved: nil, activeVisibleFrame: primary, visibleFrames: [primary], panelWidth: 680, panelHeight: 540, barHeight: 52),
             fallback
         )
 
         // Valid saved position inside screen is kept in lastPosition mode, ignored in topCenter mode.
         let valid = PanelPosition(x: 120, top: 700)
         XCTAssertEqual(
-            PanelPosition.resolve(placement: .lastPosition, saved: valid, activeVisibleFrame: primary, visibleFrames: [primary], panelWidth: 680, barHeight: 52),
+            PanelPosition.resolve(placement: .lastPosition, saved: valid, activeVisibleFrame: primary, visibleFrames: [primary], panelWidth: 680, panelHeight: 540, barHeight: 52),
             valid
         )
         XCTAssertEqual(
-            PanelPosition.resolve(placement: .topCenter, saved: valid, activeVisibleFrame: primary, visibleFrames: [primary], panelWidth: 680, barHeight: 52),
+            PanelPosition.resolve(placement: .topCenter, saved: valid, activeVisibleFrame: primary, visibleFrames: [primary], panelWidth: 680, panelHeight: 540, barHeight: 52),
             fallback
         )
 
@@ -176,7 +190,7 @@ final class BrokenFileTests: XCTestCase {
         ]
         for bad in badPositions {
             XCTAssertEqual(
-                PanelPosition.resolve(placement: .lastPosition, saved: bad, activeVisibleFrame: primary, visibleFrames: [primary], panelWidth: 680, barHeight: 52),
+                PanelPosition.resolve(placement: .lastPosition, saved: bad, activeVisibleFrame: primary, visibleFrames: [primary], panelWidth: 680, panelHeight: 540, barHeight: 52),
                 fallback,
                 "Expected fallback for \(bad)"
             )

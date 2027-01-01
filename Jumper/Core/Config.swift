@@ -57,13 +57,14 @@ struct PanelPosition: Codable, Equatable {
     var x: Double
     var top: Double
 
-    /// Centered horizontally in `visibleFrame`, with the top edge one eighth
-    /// down from its top: with the app grid open the launcher still sits in
-    /// the upper part of a laptop screen.
-    static func topCenter(in visibleFrame: CGRect, panelWidth: CGFloat) -> PanelPosition {
-        PanelPosition(
+    /// Centered horizontally in `visibleFrame`. The height a panel of
+    /// `panelHeight` leaves free is split 1:2 above and below it, so it sits
+    /// in the upper part of any screen. Without free height it starts at the top.
+    static func topCenter(in visibleFrame: CGRect, panelWidth: CGFloat, panelHeight: CGFloat) -> PanelPosition {
+        let free = max(0, visibleFrame.height - panelHeight)
+        return PanelPosition(
             x: Double(visibleFrame.midX - panelWidth / 2),
-            top: Double(visibleFrame.maxY - visibleFrame.height / 8)
+            top: Double(visibleFrame.maxY - free / 3)
         )
     }
 
@@ -87,6 +88,7 @@ struct PanelPosition: Codable, Equatable {
         activeVisibleFrame: CGRect,
         visibleFrames: [CGRect],
         panelWidth: CGFloat,
+        panelHeight: CGFloat,
         barHeight: CGFloat
     ) -> PanelPosition {
         if placement == .lastPosition,
@@ -94,7 +96,7 @@ struct PanelPosition: Codable, Equatable {
            saved.isQueryBarVisible(in: visibleFrames, panelWidth: panelWidth, barHeight: barHeight) {
             return saved
         }
-        return topCenter(in: activeVisibleFrame, panelWidth: panelWidth)
+        return topCenter(in: activeVisibleFrame, panelWidth: panelWidth, panelHeight: panelHeight)
     }
 }
 

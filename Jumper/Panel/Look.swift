@@ -16,6 +16,8 @@ enum Metrics {
     /// The query bar is the same height on every screen, so the list below
     /// never jumps when the screen changes.
     static let barHeight: CGFloat = 52
+    /// The key hints, with the margin under them.
+    static let footerHeight: CGFloat = 44
     static let panelWidth: CGFloat = 680
 
     static let rowGap: CGFloat = 2
@@ -49,6 +51,15 @@ enum Metrics {
     static func gridHeight(rows: Int) -> CGFloat {
         guard rows > 0 else { return gutter * 2 }
         return gutter * 2 + gridRow * CGFloat(rows) + gridRowGap * CGFloat(rows - 1)
+    }
+
+    /// The whole launcher on the first screen, for placing it. The alert and
+    /// running routines come and go, so they are left out to keep its place.
+    static func firstScreenHeight(hasActions: Bool, showsGrid: Bool) -> CGFloat {
+        var height = barHeight + footerHeight
+        if hasActions { height += gutter + actionStripHeight + (showsGrid ? firstScreenSectionGap : gutter) }
+        if showsGrid { height += gridHeight(rows: gridVisibleRows) }
+        return height
     }
 
     /// Whole grid rows that fit inside `availableHeight`, shrinking to 1 row
