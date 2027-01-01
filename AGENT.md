@@ -13,7 +13,7 @@ The details behind the [README](README.md), for people and coding agents who wri
 |---|---|---|---|---|---|
 | <kbd>Enter</kbd> | open alert, run/pin action, or open app | open app, run/pin action, view routine result, or search web | run the action (or `make`) | – | copy the selected line; for actions with no line selected, run again |
 | <kbd>⌘</kbd> <kbd>Enter</kbd> | – | web search | – | – | rerun a pinned routine immediately |
-| <kbd>Tab</kbd> | pin `make` (from anywhere on the first screen) | complete and pin an action, or view a routine's result | – | – | – |
+| <kbd>Tab</kbd> | pin the default action (from anywhere on the first screen) | complete and pin an action, or view a routine's result | – | – | – |
 | <kbd>↑</kbd> <kbd>↓</kbd> | move between input, alert, action strip and app grid | move in results | – | – | move between output lines |
 | <kbd>←</kbd> <kbd>→</kbd> | move caret on input; move along action strip or grid row below input | move caret | move caret | – | – |
 | <kbd>⌫</kbd> | dismiss focused failure alert | delete | unpin (restoring name) when input is empty | – | clear action output; unpin routine (restoring name) |
@@ -47,7 +47,7 @@ Drag the launcher by the query bar (while it has no text, or beside the text) or
 
 Settings → General → **Open launcher at**:
 
-- **Top center** (default): on the screen with the mouse, centred, with the launcher's top edge a third of the way down. It returns there each time it opens, even after being dragged.
+- **Top center** (default): on the screen with the mouse, centred, with the launcher's top edge an eighth of the way down. It returns there each time it opens, even after being dragged.
 - **Last position**: where it was when it last closed, also after a restart. If that place is no longer on a screen, it opens at the top centre.
 
 ### Settings and the menu bar
@@ -129,7 +129,7 @@ How a script runs:
 
 ### `make`
 
-Press <kbd>Tab</kbd> on the first screen (or type `make` and press <kbd>Tab</kbd>), describe what you want, and press <kbd>Enter</kbd>. Jumper asks the AI tool chosen in **Settings → AI** for a script, checks its syntax (`bash -n` or Python's `ast.parse`, with one retry), registers it with a name, icon and colour, **runs it once without input**, and shows the AI's answer with the result.
+Press <kbd>Tab</kbd> on the first screen (Settings → Actions → **Default action** is `make` unless you choose another action, which Tab then pins) or type `make` and press <kbd>Tab</kbd>, describe what you want, and press <kbd>Enter</kbd>. Jumper asks the AI tool chosen in **Settings → AI** for a script, checks its syntax (`bash -n` or Python's `ast.parse`, with one retry), registers it with a name, icon and colour, **runs it once without input**, and shows the AI's answer with the result.
 
 - **Action vs routine**: in launcher `make`, the AI sets `kind` to `"routine"` only when your request explicitly asks for repeating or scheduled runs; otherwise it creates an `"action"`. **Settings → Actions** always creates an action (saved without running), and **Settings → Routines** always creates a routine. New routines are saved paused (`enabled: false`) and enable scheduling only when their first run succeeds (if auto-run is off, they stay paused without running).
 - **Runtime-error retry**: when **Run right after make** is on and the first run fails with a retryable runtime error (non-zero exit code, terminating signal, timeout, or 1 MB output limit — not user cancellation or setup/launch failures such as missing `python3` or a non-executable file), `make` asks the AI **once** to fix the script, sending the original prompt, the previous script, the failure reason, and up to the last 4,000 characters of stderr (or stdout if stderr is empty). The fixed script goes through one syntax check (no further AI call if syntax fails), atomically replaces the script file, and runs once more. It does not run at all if an action has `input: "required"`, or if **Run right after make** is off in Settings → AI.

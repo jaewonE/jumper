@@ -57,12 +57,13 @@ struct PanelPosition: Codable, Equatable {
     var x: Double
     var top: Double
 
-    /// Centered horizontally in `visibleFrame`, with the top edge one third
-    /// down from the top of `visibleFrame`.
+    /// Centered horizontally in `visibleFrame`, with the top edge one eighth
+    /// down from its top: with the app grid open the launcher still sits in
+    /// the upper part of a laptop screen.
     static func topCenter(in visibleFrame: CGRect, panelWidth: CGFloat) -> PanelPosition {
         PanelPosition(
             x: Double(visibleFrame.midX - panelWidth / 2),
-            top: Double(visibleFrame.maxY - visibleFrame.height / 3)
+            top: Double(visibleFrame.maxY - visibleFrame.height / 8)
         )
     }
 
@@ -127,13 +128,15 @@ struct JumperConfig: Codable, Equatable {
     var lastPanelPosition: PanelPosition?
     /// How missed scheduled routines are handled.
     var missedRoutines: MissedRoutinePolicy = .runOnce
+    /// The ID of the action Tab pins on the first screen; nil means `make`.
+    var defaultAction: String?
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
         case hotkey, searchURL, autoRunAfterMake, showMenuBarIcon, showAppGrid, pythonPath
         case aiProvider, providers, installedDefaults, aiCardDismissed, language
-        case panelPlacement, lastPanelPosition, missedRoutines
+        case panelPlacement, lastPanelPosition, missedRoutines, defaultAction
     }
 
     /// Keys of the versions before Settings → AI, read once to carry the
@@ -164,6 +167,7 @@ struct JumperConfig: Codable, Equatable {
         panelPlacement = value(.panelPlacement, d.panelPlacement)
         lastPanelPosition = (try? c.decodeIfPresent(PanelPosition.self, forKey: .lastPanelPosition)) ?? nil
         missedRoutines = value(.missedRoutines, d.missedRoutines)
+        defaultAction = (try? c.decodeIfPresent(String.self, forKey: .defaultAction)) ?? nil
 
         if !c.contains(.aiProvider), let legacy = try? decoder.container(keyedBy: LegacyKeys.self) {
             let model = (try? legacy.decodeIfPresent(String.self, forKey: .claudeModel)) ?? nil
@@ -209,7 +213,7 @@ struct JumperConfig: Codable, Equatable {
             guard let n = v as? NSNumber else { return false }
             return CFGetTypeID(n) != CFBooleanGetTypeID() && n.doubleValue.isFinite
         }
-        for key in ["hotkey", "searchURL", "pythonPath", "claudeModel", "claudeEffort", "claudePath"] {
+        for key in ["hotkey", "searchURL", "pythonPath", "claudeModel", "claudeEffort", "claudePath", "defaultAction"] {
             if let v = object[key], !(v is String) { return false }
         }
         for key in ["autoRunAfterMake", "showMenuBarIcon", "showAppGrid", "aiCardDismissed"] {

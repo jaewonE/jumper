@@ -93,11 +93,11 @@ final class BrokenFileTests: XCTestCase {
         XCTAssertEqual(brokenCopies(in: tmp.url, prefix: "config.json").count, 1)
     }
 
-    func testTopCenterPlacementCenteredAndOneThirdDown() {
+    func testTopCenterPlacementCenteredAndOneEighthDown() {
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let pos = PanelPosition.topCenter(in: screen, panelWidth: 680)
         XCTAssertEqual(pos.x, 380, accuracy: 0.001)
-        XCTAssertEqual(pos.top, 600, accuracy: 0.001)
+        XCTAssertEqual(pos.top, 787.5, accuracy: 0.001)
     }
 
     func testTopCenterAccountsForMenuBarAndDock() {
@@ -105,13 +105,13 @@ final class BrokenFileTests: XCTestCase {
         let bottomDock = CGRect(x: 0, y: 65, width: 1440, height: 810)
         let p1 = PanelPosition.topCenter(in: bottomDock, panelWidth: 680)
         XCTAssertEqual(p1.x, 380, accuracy: 0.001)
-        XCTAssertEqual(p1.top, 875 - 270, accuracy: 0.001)
+        XCTAssertEqual(p1.top, 875 - 101.25, accuracy: 0.001)
 
         // 1440x900 screen with 25pt menu bar and 70pt Dock on the left -> visible width 1370.
         let leftDock = CGRect(x: 70, y: 0, width: 1370, height: 875)
         let p2 = PanelPosition.topCenter(in: leftDock, panelWidth: 680)
         XCTAssertEqual(p2.x, 70 + 1370.0 / 2 - 340, accuracy: 0.001)
-        XCTAssertEqual(p2.top, 875 - 875.0 / 3, accuracy: 0.001)
+        XCTAssertEqual(p2.top, 875 - 875.0 / 8, accuracy: 0.001)
     }
 
     func testPlacementOnSecondDisplay() {
@@ -125,7 +125,7 @@ final class BrokenFileTests: XCTestCase {
             panelWidth: 680, barHeight: 52
         )
         XCTAssertEqual(onRight.x, 1440 + 960 - 340, accuracy: 0.001)
-        XCTAssertEqual(onRight.top, 1050 - 350, accuracy: 0.001)
+        XCTAssertEqual(onRight.top, 1050 - 131.25, accuracy: 0.001)
 
         let onLeft = PanelPosition.resolve(
             placement: .topCenter, saved: nil,
@@ -133,7 +133,7 @@ final class BrokenFileTests: XCTestCase {
             panelWidth: 680, barHeight: 52
         )
         XCTAssertEqual(onLeft.x, -1920 + 960 - 340, accuracy: 0.001)
-        XCTAssertEqual(onLeft.top, 1050 - 350, accuracy: 0.001)
+        XCTAssertEqual(onLeft.top, 1050 - 131.25, accuracy: 0.001)
 
         // Last position on a connected second display is preserved even when the mouse is on primary.
         let savedOnRight = PanelPosition(x: 1600, top: 800)

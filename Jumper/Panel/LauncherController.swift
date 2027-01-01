@@ -11,7 +11,7 @@ final class LauncherController: ObservableObject {
         didSet {
             applyLanguage()
             scheduler?.updateConfig(missedPolicy: config.missedRoutines, pythonPath: config.pythonPath)
-            state?.updateFirstScreen(showsAppGrid: config.showAppGrid)
+            state?.updateFirstScreen(showsAppGrid: config.showAppGrid, tabAction: defaultAction)
         }
     }
     /// When the current run or `make` started, for the progress display.
@@ -94,7 +94,8 @@ final class LauncherController: ObservableObject {
             actions: usage.sortedActions(store.actions.filter(\.isEnabled)),
             apps: gridApps,
             showsAppGrid: loaded.showAppGrid,
-            gridColumns: Metrics.gridColumns
+            gridColumns: Metrics.gridColumns,
+            tabAction: defaultAction
         )
         appIndex.refresh { [weak self] in self?.appsDidRefresh() }
     }
@@ -180,6 +181,9 @@ final class LauncherController: ObservableObject {
         appIcons[app.path] = image
         return image
     }
+
+    /// What Tab pins on the first screen.
+    var defaultAction: Action { store.defaultAction(id: config.defaultAction) }
 
     /// The chosen provider's name for the UI, or nil before one is set up.
     var providerName: String? { config.aiProvider?.displayName }
@@ -310,7 +314,8 @@ final class LauncherController: ObservableObject {
             actions: stripActions,
             apps: gridApps,
             showsAppGrid: config.showAppGrid,
-            gridColumns: Metrics.gridColumns
+            gridColumns: Metrics.gridColumns,
+            tabAction: defaultAction
         )
         state = next
 
@@ -628,7 +633,7 @@ final class LauncherController: ObservableObject {
         store.reload()
         scheduler.recalculate()
         actionsVersion += 1
-        state.updateFirstScreen(actions: usage.sortedActions(store.actions.filter(\.isEnabled)))
+        state.updateFirstScreen(actions: usage.sortedActions(store.actions.filter(\.isEnabled)), tabAction: defaultAction)
         if let pinned = state.pinned, !pinned.isMake {
             if let updated = store.item(id: pinned.id), updated.isRoutine || updated.isEnabled {
                 state.actionUpdated(updated)

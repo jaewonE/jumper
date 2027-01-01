@@ -197,4 +197,38 @@ final class ManifestTests: XCTestCase {
         XCTAssertEqual(store.problems(for: .routine).count, 1)
         XCTAssertFalse(store.reload(), "Reloading the same files changes nothing")
     }
+
+    // MARK: - Default action
+
+    func testDefaultActionFallsBackToMakeAndIsPinnedByTab() throws {
+        let tmp = TempDir()
+        tmp.write("actions/yt/action.json", #"{"name":"youtube","runner":"bash","entry":"main.sh"}"#)
+        tmp.write("routines/fx/routine.json", #"{"name":"fx","runner":"bash","entry":"main.sh"}"#)
+        let store = ActionStore(configDirectory: tmp.url)
+        XCTAssertEqual(store.defaultAction(id: nil), .make)
+        XCTAssertEqual(store.defaultAction(id: "gone"), .make)
+        XCTAssertEqual(store.defaultAction(id: "routine/fx"), .make, "Only actions")
+
+        // Kept by ID, so a rename does not lose it; disabling falls back.
+        var m = store.defaultAction(id: "yt").manifest
+        m.name = "tube"
+        try store.update(store.defaultAction(id: "yt"), with: m)
+        let tube = store.defaultAction(id: "yt")
+        XCTAssertEqual(tube.name, "tube")
+
+        var s = LauncherState(search: { _ in [] }, actions: { [] })
+        s.updateFirstScreen(tabAction: tube)
+        XCTAssertEqual(s.handle(.tab), [])
+        XCTAssertEqual(s.pinned, tube)
+
+        m.enabled = false
+        try store.update(tube, with: m)
+        XCTAssertEqual(store.defaultAction(id: "yt"), .make)
+
+        var c = JumperConfig()
+        XCTAssertNil(c.defaultAction)
+        c.defaultAction = "yt"
+        c.save(to: tmp.url)
+        XCTAssertEqual(JumperConfig.load(from: tmp.url).defaultAction, "yt")
+    }
 }

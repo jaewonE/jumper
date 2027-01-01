@@ -133,6 +133,8 @@
 "Make routine" = "루틴 만들기";
 "Already have a script?" = "이미 만든 스크립트가 있나요?";
 "Aliases" = "별칭";
+"Default action" = "기본 액션";
+"Used when you press Tab on the first screen before typing anything. With another action chosen, type make and press Tab to make new ones." = "첫 화면에서 아무것도 입력하지 않고 Tab을 누르면 이 액션을 씁니다. 다른 액션으로 바꿔도 make를 입력하고 Tab을 누르면 새로 만들 수 있습니다.";
 "e.g. tube, yt" = "예: tube, yt";
 "Other names to find it by in search and with Tab. Separate them with commas." = "검색과 Tab에서 이름 대신 쓸 수 있습니다. 여러 개는 쉼표로 구분합니다.";
 "Alias “%@” is ignored: it is already in use." = "“%@” 별칭은 이미 사용 중이어서 무시했습니다.";

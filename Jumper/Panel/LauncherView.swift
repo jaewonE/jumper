@@ -545,6 +545,7 @@ private struct HintFooter: View {
         case .search, .candidates:
             if state.showsFirstScreen {
                 var list: [Hint] = []
+                let tabAction = state.firstScreen.tabAction
                 switch state.focus {
                 case .input: break
                 case .alert:
@@ -554,7 +555,7 @@ private struct HintFooter: View {
                 case .app:
                     list.append(Hint(keys: ["↵"], label: L("open"), tap: { controller.send(.enter) }))
                 }
-                list.append(Hint(keys: ["Tab"], label: L("make"), tap: { controller.send(.tab) }))
+                list.append(Hint(keys: ["Tab"], label: tabAction.isMake ? L("make") : tabAction.name, tap: { controller.send(.tab) }))
                 list.append(Hint(keys: ["F3"], label: L("settings"), help: L("Open Settings"), tap: { controller.openSettings() }))
                 return list
             }

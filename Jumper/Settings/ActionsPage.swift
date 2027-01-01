@@ -34,6 +34,7 @@ struct ActionsPage: View {
         VStack(alignment: .leading, spacing: 24) {
             PageTitle(text: L("Actions"), symbol: "bolt")
             makePanel
+            defaultActionPanel
             Panel {
                 VStack(alignment: .leading, spacing: 10) {
                     if actions.isEmpty {
@@ -65,6 +66,26 @@ struct ActionsPage: View {
                     .padding(.top, 4)
                     if let problem { Footnote(text: problem, color: Tint.settingsError) }
                 }
+            }
+        }
+    }
+
+    private var defaultActionPanel: some View {
+        Panel {
+            VStack(alignment: .leading, spacing: 8) {
+                LabeledLine(title: L("Default action")) {
+                    Picker(L("Default action"), selection: Binding(
+                        get: { controller.defaultAction.id },
+                        set: { id in controller.updateConfig { $0.defaultAction = id == Action.makeName ? nil : id } }
+                    )) {
+                        Text(verbatim: Action.makeName).tag(Action.makeName)
+                        Divider()
+                        ForEach(actions.filter(\.isEnabled), id: \.id) { Text(verbatim: $0.name).tag($0.id) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                Footnote(text: L("Used when you press Tab on the first screen before typing anything. With another action chosen, type make and press Tab to make new ones."))
             }
         }
     }

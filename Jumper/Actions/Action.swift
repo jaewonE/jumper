@@ -268,6 +268,12 @@ final class ActionStore {
         return [Action.make] + _actions.filter(\.isEnabled) + _routines
     }
 
+    /// The action Tab pins on the first screen: the chosen one while it is
+    /// there and enabled, otherwise `make`.
+    func defaultAction(id: String?) -> Action {
+        actions.first { $0.id == id && $0.isEnabled } ?? Action.make
+    }
+
     func directory(for kind: Action.Kind) -> URL {
         kind == .routine ? routinesDirectory : directory
     }

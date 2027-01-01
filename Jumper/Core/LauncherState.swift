@@ -49,6 +49,8 @@ struct FirstScreenContext: Equatable {
     var apps: [AppEntry] = []
     var showsAppGrid: Bool = true
     var gridColumns: Int = 6
+    /// What Tab pins (Settings → Actions → Default action).
+    var tabAction: Action = .make
 
     var visibleApps: [AppEntry] { showsAppGrid ? apps : [] }
 }
@@ -237,7 +239,8 @@ struct LauncherState {
         actions: [Action]? = nil,
         apps: [AppEntry]? = nil,
         showsAppGrid: Bool? = nil,
-        gridColumns: Int? = nil
+        gridColumns: Int? = nil,
+        tabAction: Action? = nil
     ) {
         if !keepAlert {
             firstScreen.alert = alert
@@ -246,6 +249,7 @@ struct LauncherState {
         if let actions { firstScreen.actions = actions }
         if let apps { firstScreen.apps = apps }
         if let showsAppGrid { firstScreen.showsAppGrid = showsAppGrid }
+        if let tabAction { firstScreen.tabAction = tabAction }
         if let gridColumns { firstScreen.gridColumns = max(1, gridColumns) }
         clampFocus()
     }
@@ -407,8 +411,8 @@ struct LauncherState {
 
         switch key {
         case .tab:
-            // Tab from anywhere on the first screen pins `make`.
-            pin(Action.make)
+            // Tab from anywhere on the first screen pins the default action.
+            pin(firstScreen.tabAction)
             return []
         case .escape:
             if focus != .input {
