@@ -165,7 +165,7 @@ final class LauncherController: ObservableObject {
             )
         }
         candidates += store.launcherActions.map { a in
-            SearchCandidate(item: .action(a), names: [a.name], usage: usage.stats(for: UsageStore.actionKey(a.name)))
+            SearchCandidate(item: .action(a), names: a.searchNames, usage: usage.stats(for: UsageStore.actionKey(a.name)))
         }
         var results = SearchRanker.rank(query, candidates).map(\.item)
         let trimmed = query.trimmingCharacters(in: .whitespaces)

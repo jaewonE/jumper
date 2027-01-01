@@ -143,4 +143,58 @@ final class ManifestTests: XCTestCase {
         XCTAssertEqual(store.actions.map(\.name), ["alpha", "beta", "delta", "zeta"])
         XCTAssertEqual(store.launcherActions.map(\.name), ["make", "alpha", "beta"])
     }
+
+    // MARK: - Aliases
+
+    func testAliasesShareOneNamespaceWithEveryName() throws {
+        let tmp = TempDir()
+        let store = ActionStore(configDirectory: tmp.url)
+        func manifest(_ name: String, _ aliases: [String]? = nil) -> ActionManifest {
+            ActionManifest(name: name, runner: .bash, entry: "main.sh", aliases: aliases)
+        }
+        var youtube = try store.add(manifest("youtube", [" tube ", "TUBE", "", "YouTube", "yt"]), script: "true")
+        XCTAssertEqual(youtube.aliases, ["tube", "yt"], "Trimmed, without empty, repeated or own names")
+        let fx = try store.add(manifest("fx"), kind: .routine, script: "true")
+
+        // Another item's name or alias, and make, are refused, across actions and routines.
+        for bad in ["Tube", "youtube", "make"] {
+            var m = fx.manifest
+            m.aliases = [bad]
+            XCTAssertThrowsError(try store.update(fx, with: m), bad)
+        }
+        XCTAssertThrowsError(try store.add(manifest("yt"), script: "true"))
+        XCTAssertThrowsError(try store.add(manifest("new", ["fx"]), script: "true"))
+
+        // New names step around aliases.
+        XCTAssertEqual(store.resolveUniqueName("tube", kind: .action).name, "tube-2")
+        XCTAssertEqual(store.resolveUniqueName("tube", kind: .routine).name, "tube-routine")
+
+        // Renaming to one's own alias is fine and uses it up.
+        var m = youtube.manifest
+        m.name = "tube"
+        try store.update(youtube, with: m)
+        youtube = try XCTUnwrap(store.item(id: youtube.id))
+        XCTAssertEqual(youtube.searchNames, ["tube", "yt"])
+
+        // Clearing them removes the key and frees the names.
+        m.aliases = []
+        try store.update(youtube, with: m)
+        let file = try XCTUnwrap(youtube.directory).appendingPathComponent("action.json")
+        XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).contains("aliases"))
+        XCTAssertFalse(store.isNameTaken("yt"))
+        XCTAssertEqual(ActionManifest.aliases(from: "tube, 유튜브，yt"), ["tube", " 유튜브", "yt"])
+    }
+
+    func testAliasCollisionsOnDiskKeepTheNameAndReportTheAlias() {
+        let tmp = TempDir()
+        tmp.write("actions/a/action.json", #"{"name":"a","runner":"bash","entry":"main.sh","aliases":["zed","same","make"]}"#)
+        tmp.write("actions/b/action.json", #"{"name":"b","runner":"bash","entry":"main.sh","aliases":"wrong type"}"#)
+        tmp.write("routines/zed/routine.json", #"{"name":"zed","runner":"bash","entry":"main.sh","aliases":["SAME","ok"]}"#)
+        let store = ActionStore(configDirectory: tmp.url)
+        XCTAssertEqual(store.actions.map(\.searchNames), [["a", "same"], ["b"]])
+        XCTAssertEqual(store.routines.map(\.searchNames), [["zed", "ok"]])
+        XCTAssertEqual(store.problems(for: .action).count, 2)
+        XCTAssertEqual(store.problems(for: .routine).count, 1)
+        XCTAssertFalse(store.reload(), "Reloading the same files changes nothing")
+    }
 }

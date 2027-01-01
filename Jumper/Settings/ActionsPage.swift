@@ -8,6 +8,7 @@ struct ActionsPage: View {
     @ObservedObject var navigation: SettingsNavigation
     @State private var openID: String? = ActionsPage.debugOpenAction
     @State private var problem: String?
+    @State private var addProblem: String?
     @StateObject private var maker = SettingsMake()
 
     /// Debug: `JUMPER_SETTINGS_ACTION` opens Settings with that action open.
@@ -32,6 +33,7 @@ struct ActionsPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             PageTitle(text: L("Actions"), symbol: "bolt")
+            makePanel
             Panel {
                 VStack(alignment: .leading, spacing: 10) {
                     if actions.isEmpty {
@@ -54,7 +56,6 @@ struct ActionsPage: View {
                     }
                     if !hidden.isEmpty { hiddenList }
                     HStack {
-                        Button(L("Add from file…"), action: addFromFile)
                         Spacer()
                         Button(L("Open actions folder")) {
                             try? FileManager.default.createDirectory(at: controller.store.directory, withIntermediateDirectories: true)
@@ -65,7 +66,6 @@ struct ActionsPage: View {
                     if let problem { Footnote(text: problem, color: Tint.settingsError) }
                 }
             }
-            makePanel
         }
     }
 
@@ -91,13 +91,14 @@ struct ActionsPage: View {
     private var makePanel: some View {
         Panel {
             VStack(alignment: .leading, spacing: 8) {
-                Text(L("Add from a prompt")).font(.system(size: 14))
+                CreateHeader(title: L("New action"), detail: L("Describe what it should do and AI writes the script and adds it to the list below."))
                 HStack {
-                    TextField(L("Describe the action to make…"), text: $maker.prompt)
+                    TextField(L("e.g. Translate the text I type into English"), text: $maker.prompt)
                         .textFieldStyle(.roundedBorder)
                         .disabled(maker.busy)
                         .onSubmit(startMake)
-                    Button(maker.busy ? L("Making…") : L("Make"), action: startMake)
+                    Button(maker.busy ? L("Making…") : L("Make action"), action: startMake)
+                        .buttonStyle(.borderedProminent)
                         .disabled(maker.busy || maker.prompt.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 if let status = maker.status {
@@ -117,6 +118,13 @@ struct ActionsPage: View {
                 }
                 Footnote(text: controller.providerName.map { L("Uses %@ (Settings → AI). Actions made here are saved but not run.", $0) }
                          ?? L("Choose an AI provider in Settings → AI first. Actions made here are saved but not run."))
+                SeparatorLine(indent: 0).padding(.vertical, 2)
+                HStack {
+                    Text(L("Already have a script?")).font(.system(size: 12)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("Add from file…"), action: addFromFile)
+                }
+                if let addProblem { Footnote(text: addProblem, color: Tint.settingsError) }
             }
         }
     }
@@ -159,9 +167,9 @@ struct ActionsPage: View {
             controller.actionsChanged()
             openID = added.id
             let runnable = runner != .executable || FileManager.default.isExecutableFile(atPath: file.path)
-            problem = runnable ? nil : L("The file is not executable: %@ (chmod +x)", file.path)
+            addProblem = runnable ? nil : L("The file is not executable: %@ (chmod +x)", file.path)
         } catch {
-            problem = error.localizedDescription
+            addProblem = error.localizedDescription
         }
     }
 }
@@ -224,7 +232,13 @@ private struct ActionLine: View {
                 HStack(spacing: 10) {
                     ActionTile(action: action, size: 22)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(action.name).font(.system(size: 13, weight: .medium))
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(action.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                            if !action.aliases.isEmpty {
+                                Text(verbatim: action.aliases.joined(separator: ", "))
+                                    .font(.system(size: 11)).foregroundStyle(.tertiary).lineLimit(1)
+                            }
+                        }
                         if let about = action.manifest.description, !about.isEmpty {
                             Text(about).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                         }
@@ -299,6 +313,10 @@ private struct ActionEditor: View {
                         Footnote(text: nameProblem, color: Tint.settingsError)
                     }
                 }
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text(L("Aliases")).frame(width: 90, alignment: .leading)
+                AliasField(action: action, controller: controller, navigation: navigation)
             }
             field(L("Text input")) {
                 Picker(L("Text input"), selection: $input) {
@@ -397,8 +415,8 @@ private struct ActionEditor: View {
     }
 
     private func saveSettings() {
-        guard controller.store.item(id: action.id) != nil else { return }
-        var m = action.manifest
+        guard let current = controller.store.item(id: action.id) else { return }
+        var m = current.manifest
         m.input = input
         m.timeout = seconds
         write(m)
@@ -406,13 +424,14 @@ private struct ActionEditor: View {
 
     @discardableResult
     private func saveName() -> Bool {
-        guard controller.store.item(id: action.id) != nil else { return true }
+        // The aliases may have been saved a moment ago, so start from the stored one.
+        guard let current = controller.store.item(id: action.id) else { return true }
         if name.trimmingCharacters(in: .whitespacesAndNewlines) == action.manifest.name {
             name = action.name
             nameProblem = nil
             return true
         }
-        var m = action.manifest
+        var m = current.manifest
         m.name = name
         do {
             try controller.store.update(action, with: m)
@@ -430,15 +449,15 @@ private struct ActionEditor: View {
     }
 
     private func saveLook(icon: String?, color: String?) {
-        guard controller.store.item(id: action.id) != nil else { return }
-        var m = action.manifest
+        guard let current = controller.store.item(id: action.id) else { return }
+        var m = current.manifest
         m.icon = icon
         m.color = color
         write(m)
     }
 
     private func write(_ m: ActionManifest) {
-        guard m != action.manifest else { return }
+        guard m != controller.store.item(id: action.id)?.manifest else { return }
         do {
             try controller.store.update(action, with: m)
             saveProblem = nil

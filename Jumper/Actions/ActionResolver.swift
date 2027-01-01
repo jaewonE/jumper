@@ -30,22 +30,32 @@ enum ActionResolver {
         guard !q.isEmpty else { return .none }
         let qJamo = Hangul.jamo(q)
 
-        if let exact = actions.first(where: { Hangul.jamo($0.name) == qJamo }) {
+        // Names come before aliases, and a start before a part: with the
+        // alias `tube` on youtube, `tu` is youtube unless a name starts with it.
+        if let exact = actions.first(where: { Hangul.jamo($0.name) == qJamo })
+            ?? actions.first(where: { $0.aliases.contains { Hangul.jamo($0) == qJamo } }) {
             return .pin(exact)
         }
 
-        let prefixed = actions.filter { Hangul.jamo($0.name).hasPrefix(qJamo) }
-        if prefixed.count == 1 { return .pin(prefixed[0]) }
-        if prefixed.count > 1 {
-            let common = commonPrefix(prefixed.map(\.name))
-            if Hangul.jamo(common).count > qJamo.count {
-                return .complete(common, candidates: prefixed)
+        for names in [{ [$0.name] }, { $0.aliases }] as [(Action) -> [String]] {
+            let prefixed = actions.compactMap { action -> (action: Action, name: String)? in
+                names(action).first { Hangul.jamo($0).hasPrefix(qJamo) }.map { (action, $0) }
             }
-            let pick = highlighted.flatMap { h in prefixed.first { $0.id == h.id } } ?? prefixed[0]
-            return .pin(pick)
+            if prefixed.count == 1 { return .pin(prefixed[0].action) }
+            if prefixed.count > 1 {
+                let candidates = prefixed.map(\.action)
+                let common = commonPrefix(prefixed.map(\.name))
+                if Hangul.jamo(common).count > qJamo.count {
+                    return .complete(common, candidates: candidates)
+                }
+                let pick = highlighted.flatMap { h in candidates.first { $0.id == h.id } } ?? candidates[0]
+                return .pin(pick)
+            }
         }
 
-        let containing = actions.filter { Hangul.containsAtCharacterStart($0.name, jamo: qJamo) }
+        let containing = actions.filter { action in
+            action.searchNames.contains { Hangul.containsAtCharacterStart($0, jamo: qJamo) }
+        }
         if containing.count == 1 { return .pin(containing[0]) }
         if containing.count > 1 { return .list(containing) }
         return .none

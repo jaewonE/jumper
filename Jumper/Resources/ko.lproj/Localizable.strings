@@ -2,8 +2,8 @@
 
 /* Launcher */
 "Search apps, actions, and routines" = "앱, 액션, 루틴 검색";
-"Describe the action to make…" = "만들 액션을 설명하세요…";
-"Describe the routine to make…" = "만들 루틴을 설명하세요…";
+"e.g. Translate the text I type into English" = "예: 입력한 글을 영어로 번역해 줘";
+"e.g. Tell me the USD rate every morning at 9" = "예: 매일 아침 9시에 달러 환율을 알려 줘";
 "Describe an action or routine to make…" = "만들 액션이나 루틴을 설명하세요…";
 "Press Enter to run" = "Enter를 눌러 실행";
 "Input (optional)…" = "입력 (선택)…";
@@ -125,8 +125,17 @@
 "No actions yet. Type make, press Tab and describe one, or add a script file." = "아직 액션이 없습니다. make를 입력하고 Tab을 누른 뒤 설명하거나, 스크립트 파일을 추가하세요.";
 "Add from file…" = "파일로 추가…";
 "Open actions folder" = "액션 폴더 열기";
-"Add from a prompt" = "프롬프트로 추가";
-"Make" = "만들기";
+"New action" = "새 액션 만들기";
+"New routine" = "새 루틴 만들기";
+"Describe what it should do and AI writes the script and adds it to the list below." = "하고 싶은 일을 글로 설명하면 AI가 스크립트를 작성해 아래 목록에 추가합니다.";
+"Describe what to do and when, and AI writes the script and adds it to the list below." = "할 일과 실행 시점을 글로 설명하면 AI가 스크립트를 작성해 아래 목록에 추가합니다.";
+"Make action" = "액션 만들기";
+"Make routine" = "루틴 만들기";
+"Already have a script?" = "이미 만든 스크립트가 있나요?";
+"Aliases" = "별칭";
+"e.g. tube, yt" = "예: tube, yt";
+"Other names to find it by in search and with Tab. Separate them with commas." = "검색과 Tab에서 이름 대신 쓸 수 있습니다. 여러 개는 쉼표로 구분합니다.";
+"Alias “%@” is ignored: it is already in use." = "“%@” 별칭은 이미 사용 중이어서 무시했습니다.";
 "Making…" = "만드는 중…";
 "Choose a script. .sh runs with bash, .py with python3, anything else as an executable." = "스크립트를 고르세요. .sh는 bash로, .py는 python3로, 그 밖의 파일은 실행 파일로 실행합니다.";
 "Added “%@”." = "“%@”을(를) 추가했습니다.";
@@ -157,7 +166,7 @@
 "Skip" = "건너뛰기";
 "Routines only run while Jumper is open. Turn on Launch at login so they keep running after a restart." = "Jumper가 켜져 있어야 루틴이 실행됩니다. 재시동 뒤에도 실행되도록 로그인 시 실행을 켜세요.";
 "Turn on" = "켜기";
-"No routines yet. Describe one below, use make, or add a script file." = "아직 루틴이 없습니다. 아래에서 설명하거나, make를 쓰거나, 스크립트 파일을 추가하세요.";
+"No routines yet. Describe one above, use make, or add a script file." = "아직 루틴이 없습니다. 위에서 설명하거나, make를 쓰거나, 스크립트 파일을 추가하세요.";
 "Open routines folder" = "루틴 폴더 열기";
 "Uses %@ (Settings → AI). New routines run once and enable scheduling if they succeed." = "%@를 씁니다(설정 → AI). 새 루틴은 한 번 실행해 성공하면 예약을 켭니다.";
 "Uses %@ (Settings → AI). Auto-run is off, so new routines are saved paused without running." = "%@를 씁니다(설정 → AI). 만든 뒤 자동 실행이 꺼져 있어 실행하지 않고 예약 꺼짐 상태로 저장합니다.";

@@ -48,7 +48,7 @@ An action is a small script with a name, an icon and a colour. Whatever it print
 
 - **Describe it**: `make` has Claude, ChatGPT or Gemini write the script and adds it for you (if the first run hits an error, it tries once to fix it). Pick one in **Settings → AI**; it uses the CLI you already have (Claude Code, Codex CLI or Antigravity CLI) and your own account.
 - **Ask your AI**: one click in **Settings → AI** adds an action that sends it a question and shows the answer.
-- **Bring your own**: add a Bash, Python or executable file in **Settings → Actions**. Turn actions on and off there too.
+- **Bring your own**: add a Bash, Python or executable file in **Settings → Actions**. Turn actions on and off and give them aliases there too.
 
 > **A new action or routine runs once, before you have read its code.** To read it first, turn off **Run right after make** in Settings → AI.
 

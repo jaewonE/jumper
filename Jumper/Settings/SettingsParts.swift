@@ -237,3 +237,89 @@ enum CodeOpener {
         NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
     }
 }
+
+/// Heads the panel where a new action or routine is made.
+struct CreateHeader: View {
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label {
+                Text(title).font(.system(size: 15, weight: .semibold))
+            } icon: {
+                Image(systemName: "plus.circle.fill").font(.system(size: 15)).foregroundStyle(Color.accentColor)
+            }
+            .labelStyle(TightLabel(spacing: 6))
+            .accessibilityAddTraits(.isHeader)
+            Text(detail)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// The aliases of an action or routine, separated by commas. Saved on
+/// Return, when the field loses focus, and when the editor goes away.
+struct AliasField: View {
+    let action: Action
+    let controller: LauncherController
+    @ObservedObject var navigation: SettingsNavigation
+
+    @State private var text = ""
+    @State private var problem: String?
+    @FocusState private var focused: Bool
+
+    private var saved: String { action.aliases.joined(separator: ", ") }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            TextField(L("Aliases"), text: $text, prompt: Text(L("e.g. tube, yt")))
+                .textFieldStyle(.roundedBorder)
+                .labelsHidden()
+                .focused($focused)
+                .onSubmit { save() }
+            if let problem {
+                Footnote(text: problem, color: Tint.settingsError)
+            } else {
+                Footnote(text: L("Other names to find it by in search and with Tab. Separate them with commas."))
+            }
+        }
+        .onAppear { text = saved }
+        .onChange(of: saved) { _, new in
+            text = new
+            problem = nil
+        }
+        .onChange(of: focused) { _, now in if !now { save() } }
+        .onChange(of: navigation.closeCount) { _, _ in
+            if !save() {
+                text = saved
+                problem = nil
+            }
+        }
+        .onDisappear { save() }
+    }
+
+    @discardableResult
+    private func save() -> Bool {
+        // The name may have been saved a moment ago, so start from the stored one.
+        guard let current = controller.store.item(id: action.id) else { return true }
+        var m = current.manifest
+        m.aliases = ActionManifest.aliases(from: text)
+        m.tidyNames()
+        problem = nil
+        guard m.aliases != current.manifest.aliases else {
+            text = current.aliases.joined(separator: ", ")
+            return true
+        }
+        do {
+            try controller.store.update(current, with: m)
+            controller.actionsChanged()
+            return true
+        } catch {
+            problem = error.localizedDescription
+            return false
+        }
+    }
+}

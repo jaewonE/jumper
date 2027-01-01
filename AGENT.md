@@ -21,6 +21,7 @@ The details behind the [README](README.md), for people and coding agents who wri
 
 - Every hint pill in the footer is clickable and runs the same key/command path as pressing that shortcut, keeping keyboard focus in the query field.
 - Results: exact name, then prefix / initials (`vsc`) / contained, then scattered letters (`cat` → ChatGPT), then "Search the web". Within a group, the items you used on the most days in the last 90 days come first (macOS's own launch records plus Jumper's).
+- <kbd>Tab</kbd> looks for a whole name or alias, then a name that starts with the query, then an alias that does, then either containing it: with the alias `tube` on `youtube`, `tu` <kbd>Tab</kbd> pins `youtube` unless a name starts with `tu`.
 - <kbd>Enter</kbd> searches the web only when no app, action or routine matches at all; <kbd>⌘</kbd> <kbd>Enter</kbd> searches the web straight away.
 - Output: click a line to copy it; <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>C</kbd> copies all. Long lines wrap so the whole line stays visible.
 - Hangul is matched jamo by jamo, so `계산기` stays in the results at every keystroke (`ㄱ`, `계`, `곗`, `계사`, …). Apps are found by their English and Korean names whatever the language setting. Arrow keys are never intercepted while an input method is composing text.
@@ -103,6 +104,7 @@ Only `name`, `runner` and `entry` are required; `{"name": "hi", "runner": "bash"
 | Field | Required | Default | Meaning |
 |---|---|---|---|
 | `name` | yes | – | What you type and Tab to. Unique across actions and routines, ignoring case. `make` is built in. |
+| `aliases` | no | – | Other names to find it by, e.g. `["tube", "yt"]`. Each must be unique among all names and aliases. Also set in Settings, separated by commas. |
 | `runner` | yes | – | `bash`, `python` (`python3` from PATH, or the path set in Settings) or `executable` (the file's shebang). |
 | `entry` | yes | – | A file in the folder, or an absolute path (`~` allowed). Files added in Settings are run from where they are, not copied. |
 | `input` | no | `optional` | `none`, `optional` or `required`. |
@@ -214,11 +216,12 @@ All calendar schedules use local time on the Gregorian calendar (`time` is 24-ho
 
 ### Name collisions
 
-Actions, routines and the built-in `make` share one case-insensitive namespace:
+Names and aliases of actions and routines, and the built-in `make`, share one case-insensitive namespace:
 
 - Creating a routine whose name matches an existing action appends `-routine` (then `-routine-2`, …) and shows a notice.
 - Creating a routine whose name matches another routine, or creating an action whose name matches any action or routine, appends `-2`, `-3`, ….
-- Renaming in Settings to any existing action or routine name is rejected.
+- Using a name or alias in Settings that another action or routine already has, as its name or an alias, is rejected.
+- An alias edited on disk that is already in use is ignored and listed under **Not shown**.
 - If folders on disk collide when Jumper reloads, the action wins and the routine folder is hidden and listed under **Not shown** in Settings → Routines.
 
 ### Results and alerts

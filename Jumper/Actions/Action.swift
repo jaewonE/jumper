@@ -23,13 +23,15 @@ struct ActionManifest: Codable, Equatable {
     var enabled: Bool?
     /// Routine schedule; nil means no schedule ("주기 없음").
     var schedule: RoutineSchedule?
+    /// Other names it is found by. They share one namespace with every name; nil when there are none.
+    var aliases: [String]?
 
     static let defaultTimeout = 30
     static let defaultRoutineTimeout = 60
 
     /// The keys this version knows. Others in a file are kept on save.
     static let knownKeys: Set<String> = [
-        "schema", "name", "description", "icon", "color", "input", "runner", "entry", "timeout", "origin", "prompt", "enabled", "schedule",
+        "schema", "name", "description", "icon", "color", "input", "runner", "entry", "timeout", "origin", "prompt", "enabled", "schedule", "aliases",
     ]
 }
 
@@ -52,6 +54,22 @@ extension ActionManifest {
         prompt = (try? c.decodeIfPresent(String.self, forKey: .prompt)) ?? nil
         enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? nil
         schedule = (try? c.decodeIfPresent(RoutineSchedule.self, forKey: .schedule)) ?? nil
+        aliases = (try? c.decodeIfPresent([String].self, forKey: .aliases)) ?? nil
+    }
+
+    /// The aliases in `text`, separated by commas.
+    static func aliases(from text: String) -> [String] {
+        text.split(whereSeparator: { ",，".contains($0) }).map(String.init)
+    }
+
+    /// Trims the name and aliases and drops aliases that are empty, repeated or the name itself.
+    mutating func tidyNames() {
+        name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var seen: Set<String> = [name.lowercased()]
+        let tidy = (aliases ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+        aliases = tidy.isEmpty ? nil : tidy
     }
 
     /// Updates `schedule` and `enabled` together for a routine:
@@ -118,6 +136,9 @@ struct Action: Equatable, Hashable {
     let directory: URL?
 
     var name: String { manifest.name }
+    var aliases: [String] { manifest.aliases ?? [] }
+    /// Every name it can be found by.
+    var searchNames: [String] { [name] + aliases }
     var isMake: Bool { kind == .action && directory == nil && id == Action.makeName }
     var isRoutine: Bool { kind == .routine }
     var isEnabled: Bool { manifest.enabled != false }
@@ -272,6 +293,10 @@ final class ActionStore {
         loadDirectory(directory, kind: .action, seen: &seen, loaded: &loadedActions, problems: &problems, liveCacheKeys: &liveCacheKeys)
         loadDirectory(routinesDirectory, kind: .routine, seen: &seen, loaded: &loadedRoutines, problems: &problems, liveCacheKeys: &liveCacheKeys)
 
+        // Every name is known by now, so a name always wins over an alias.
+        claimAliases(&loadedActions, seen: &seen, problems: &problems)
+        claimAliases(&loadedRoutines, seen: &seen, problems: &problems)
+
         manifestCache = manifestCache.filter { liveCacheKeys.contains($0.key) }
 
         _actions = loadedActions.sorted { a, b in
@@ -351,6 +376,29 @@ final class ActionStore {
         }
     }
 
+    /// Leaves out aliases already in use, which only happens when files are edited by hand.
+    private func claimAliases(
+        _ items: inout [Action],
+        seen: inout [String: (kind: Action.Kind, folder: String)],
+        problems: inout [ActionProblem]
+    ) {
+        for i in items.indices where items[i].manifest.aliases != nil {
+            items[i].manifest.tidyNames()
+            let kind = items[i].kind
+            guard let folder = items[i].directory else { continue }
+            let free = items[i].aliases.filter { alias in
+                let key = alias.lowercased()
+                guard key != Action.makeName, seen[key] == nil else {
+                    problems.append(ActionProblem(kind: kind, folder: folder, reason: L("Alias “%@” is ignored: it is already in use.", alias)))
+                    return false
+                }
+                seen[key] = (kind, folder.lastPathComponent)
+                return true
+            }
+            items[i].manifest.aliases = free.isEmpty ? nil : free
+        }
+    }
+
     func action(named name: String) -> Action? {
         lock.lock(); defer { lock.unlock() }
         if name.caseInsensitiveCompare(Action.makeName) == .orderedSame { return Action.make }
@@ -369,16 +417,32 @@ final class ActionStore {
         return _actions.first { $0.id == id } ?? _routines.first { $0.id == id }
     }
 
+    /// Whether another item uses `name`, as its name or an alias.
     func isNameTaken(_ name: String, except id: String? = nil) -> Bool {
         lock.lock(); defer { lock.unlock() }
         if name.caseInsensitiveCompare(Action.makeName) == .orderedSame { return true }
-        return _actions.contains { $0.id != id && $0.name.caseInsensitiveCompare(name) == .orderedSame }
-            || _routines.contains { $0.id != id && $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        return (_actions + _routines).contains { $0.id != id && Self.answers($0, to: name) }
     }
 
     private func isNameTakenByAction(_ name: String) -> Bool {
         if name.caseInsensitiveCompare(Action.makeName) == .orderedSame { return true }
-        return _actions.contains { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        return _actions.contains { Self.answers($0, to: name) }
+    }
+
+    private static func answers(_ action: Action, to name: String) -> Bool {
+        action.searchNames.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// `manifest` with its names tidied, or an error when one cannot be used.
+    private func checkedNames(_ manifest: ActionManifest, except id: String? = nil) throws -> ActionManifest {
+        var m = manifest
+        m.tidyNames()
+        guard !m.name.isEmpty else { throw StoreError.invalidName }
+        if m.name.caseInsensitiveCompare(Action.makeName) == .orderedSame { throw StoreError.reserved }
+        for name in [m.name] + (m.aliases ?? []) where isNameTaken(name, except: id) {
+            throw StoreError.nameTaken(name)
+        }
+        return m
     }
 
     /// Resolves a free name for `kind`, applying the name-collision rules:
@@ -431,12 +495,8 @@ final class ActionStore {
     @discardableResult
     func add(_ manifest: ActionManifest, kind: Action.Kind = .action, script: String? = nil) throws -> Action {
         lock.lock(); defer { lock.unlock() }
-        let name = manifest.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { throw StoreError.invalidName }
-        if name.caseInsensitiveCompare(Action.makeName) == .orderedSame { throw StoreError.reserved }
-        if isNameTaken(name) { throw StoreError.nameTaken(name) }
-        var manifest = manifest
-        manifest.name = name
+        let manifest = try checkedNames(manifest)
+        let name = manifest.name
 
         let fm = FileManager.default
         let baseDir = directory(for: kind)
@@ -484,13 +544,7 @@ final class ActionStore {
     func update(_ action: Action, with manifest: ActionManifest) throws {
         lock.lock(); defer { lock.unlock() }
         guard let folder = action.directory else { throw StoreError.reserved }
-        let name = manifest.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { throw StoreError.invalidName }
-        if name.caseInsensitiveCompare(Action.makeName) == .orderedSame { throw StoreError.reserved }
-        if isNameTaken(name, except: action.id) { throw StoreError.nameTaken(name) }
-        var manifest = manifest
-        manifest.name = name
-        try write(manifest, kind: action.kind, to: folder)
+        try write(try checkedNames(manifest, except: action.id), kind: action.kind, to: folder)
         reload()
     }
 

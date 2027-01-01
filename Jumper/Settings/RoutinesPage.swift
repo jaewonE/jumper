@@ -9,6 +9,7 @@ struct RoutinesPage: View {
     @ObservedObject var navigation: SettingsNavigation
     @State private var openID: String? = RoutinesPage.debugOpenRoutine
     @State private var problem: String?
+    @State private var addProblem: String?
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginProblem: String?
     @StateObject private var maker = RoutinesMake()
@@ -51,6 +52,8 @@ struct RoutinesPage: View {
                 }
             }
 
+            makePanel
+
             Panel {
                 LabeledLine(title: L("Missed runs")) {
                     Picker(L("Missed runs"), selection: Binding(
@@ -69,7 +72,7 @@ struct RoutinesPage: View {
             Panel {
                 VStack(alignment: .leading, spacing: 10) {
                     if routines.isEmpty {
-                        Footnote(text: L("No routines yet. Describe one below, use make, or add a script file."))
+                        Footnote(text: L("No routines yet. Describe one above, use make, or add a script file."))
                     }
                     ForEach(routines, id: \.id) { routine in
                         VStack(alignment: .leading, spacing: 6) {
@@ -90,7 +93,6 @@ struct RoutinesPage: View {
                     }
                     if !hidden.isEmpty { hiddenList }
                     HStack {
-                        Button(L("Add from file…"), action: addFromFile)
                         Spacer()
                         Button(L("Open routines folder")) {
                             try? FileManager.default.createDirectory(
@@ -103,8 +105,6 @@ struct RoutinesPage: View {
                     if let problem { Footnote(text: problem, color: Tint.settingsError) }
                 }
             }
-
-            makePanel
         }
         .onAppear {
             opensAtLogin = SMAppService.mainApp.status == .enabled
@@ -148,16 +148,17 @@ struct RoutinesPage: View {
     private var makePanel: some View {
         Panel {
             VStack(alignment: .leading, spacing: 8) {
-                Text(L("Add from a prompt")).font(.system(size: 14))
+                CreateHeader(title: L("New routine"), detail: L("Describe what to do and when, and AI writes the script and adds it to the list below."))
                 HStack {
-                    TextField(L("Describe the routine to make…"), text: $maker.prompt)
+                    TextField(L("e.g. Tell me the USD rate every morning at 9"), text: $maker.prompt)
                         .textFieldStyle(.roundedBorder)
                         .disabled(maker.busy)
                         .onSubmit(startMake)
                     if maker.busy {
                         Button(L("Cancel")) { maker.cancel() }
                     } else {
-                        Button(L("Make"), action: startMake)
+                        Button(L("Make routine"), action: startMake)
+                            .buttonStyle(.borderedProminent)
                             .disabled(maker.prompt.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
@@ -197,6 +198,13 @@ struct RoutinesPage: View {
                     Button(L("Open AI Settings")) { navigation.section = .ai }.controlSize(.small)
                 }
                 Footnote(text: makeFootnote)
+                SeparatorLine(indent: 0).padding(.vertical, 2)
+                HStack {
+                    Text(L("Already have a script?")).font(.system(size: 12)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("Add from file…"), action: addFromFile)
+                }
+                if let addProblem { Footnote(text: addProblem, color: Tint.settingsError) }
             }
         }
     }
@@ -290,12 +298,12 @@ struct RoutinesPage: View {
             openID = added.id
             let runnable = runner != .executable || FileManager.default.isExecutableFile(atPath: file.path)
             if !runnable {
-                problem = L("The file is not executable: %@ (chmod +x)", file.path)
+                addProblem = L("The file is not executable: %@ (chmod +x)", file.path)
             } else {
-                problem = resolved.conflictWarning
+                addProblem = resolved.conflictWarning
             }
         } catch {
-            problem = error.localizedDescription
+            addProblem = error.localizedDescription
         }
     }
 }
@@ -447,7 +455,13 @@ private struct RoutineLine: View {
                 HStack(spacing: 10) {
                     RoutineRing(action: routine, size: 22)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(routine.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(routine.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                            if !routine.aliases.isEmpty {
+                                Text(verbatim: routine.aliases.joined(separator: ", "))
+                                    .font(.system(size: 11)).foregroundStyle(.tertiary).lineLimit(1)
+                            }
+                        }
                         if let about = routine.manifest.description, !about.isEmpty {
                             Text(about).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                         }
@@ -561,6 +575,10 @@ private struct RoutineEditor: View {
                         Footnote(text: nameProblem, color: Tint.settingsError)
                     }
                 }
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text(L("Aliases")).font(.system(size: 12)).frame(width: 84, alignment: .leading)
+                AliasField(action: routine, controller: controller, navigation: navigation)
             }
 
             field(L("Run mode")) {
@@ -927,8 +945,8 @@ private struct RoutineEditor: View {
     }
 
     private func saveSettings() {
-        guard controller.store.routine(id: routine.id) != nil else { return }
-        var m = routine.manifest
+        guard let current = controller.store.item(id: routine.id) else { return }
+        var m = current.manifest
         m.timeout = seconds
         m.applySchedule(builtSchedule())
         write(m)
@@ -936,13 +954,14 @@ private struct RoutineEditor: View {
 
     @discardableResult
     private func saveName() -> Bool {
-        guard controller.store.routine(id: routine.id) != nil else { return true }
+        // The aliases may have been saved a moment ago, so start from the stored one.
+        guard let current = controller.store.item(id: routine.id) else { return true }
         if name.trimmingCharacters(in: .whitespacesAndNewlines) == routine.manifest.name {
             name = routine.name
             nameProblem = nil
             return true
         }
-        var m = routine.manifest
+        var m = current.manifest
         m.name = name
         do {
             try controller.store.update(routine, with: m)
@@ -960,15 +979,15 @@ private struct RoutineEditor: View {
     }
 
     private func saveLook(icon: String?, color: String?) {
-        guard controller.store.routine(id: routine.id) != nil else { return }
-        var m = routine.manifest
+        guard let current = controller.store.item(id: routine.id) else { return }
+        var m = current.manifest
         m.icon = icon
         m.color = color
         write(m)
     }
 
     private func write(_ m: ActionManifest) {
-        guard m != routine.manifest else { return }
+        guard m != controller.store.item(id: routine.id)?.manifest else { return }
         do {
             try controller.store.update(routine, with: m)
             saveProblem = nil
