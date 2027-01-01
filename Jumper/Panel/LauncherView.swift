@@ -111,14 +111,17 @@ private struct QueryBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if let action = state.pinned {
-                PinnedChip(action: action)
-            } else {
-                Image(systemName: "magnifyingglass")
-                    .accessibilityHidden(true)
-                    .foregroundStyle(.tertiary)
-                    .font(.system(size: 20, weight: .medium))
+            Group {
+                if let action = state.pinned {
+                    PinnedChip(action: action)
+                } else {
+                    Image(systemName: "magnifyingglass")
+                        .accessibilityHidden(true)
+                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 20, weight: .medium))
+                }
             }
+            .allowsHitTesting(false)
             ZStack(alignment: .leading) {
                 // The placeholder is drawn here, not by the field, so it
                 // changes with the pinned action at once and can use the
@@ -132,11 +135,16 @@ private struct QueryBar: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 QueryField(controller: controller, placeholder: prompt)
+                // With no text to select, the field moves the window too.
+                if state.query.isEmpty {
+                    WindowDragArea(onPress: { controller.refocusQuery() })
+                }
             }
             .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 20)
         .frame(height: Metrics.barHeight)
+        .background(WindowDragArea())
     }
 }
 
@@ -527,6 +535,7 @@ private struct HintFooter: View {
         .frame(minHeight: 22)
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
+        .background(WindowDragArea())
         .footerStrip()
     }
 

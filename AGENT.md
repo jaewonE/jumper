@@ -43,6 +43,8 @@ Keyboard selection on the first screen moves with the arrow keys while text focu
 
 ### Position
 
+Drag the launcher by the query bar (while it has no text, or beside the text) or by an empty part of the footer.
+
 Settings → General → **Open launcher at**:
 
 - **Top center** (default): on the screen with the mouse, centred, with the launcher's top edge a third of the way down. It returns there each time it opens, even after being dragged.

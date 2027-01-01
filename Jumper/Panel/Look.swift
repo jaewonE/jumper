@@ -272,6 +272,35 @@ final class FillView: NSView {
     }
 }
 
+/// An invisible area that moves the window when dragged. SwiftUI content
+/// covers the whole window, so `isMovableByWindowBackground` never sees a click.
+struct WindowDragArea: NSViewRepresentable {
+    var onPress: () -> Void = {}
+
+    func makeNSView(context: Context) -> DragView { DragView() }
+
+    func updateNSView(_ view: DragView, context: Context) { view.onPress = onPress }
+
+    final class DragView: NSView {
+        var onPress: () -> Void = {}
+
+        /// Takes left clicks only, so a field underneath keeps its context menu and cursor.
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            switch NSApp.currentEvent?.type {
+            case .leftMouseDown, .leftMouseDragged, .leftMouseUp: return super.hitTest(point)
+            default: return nil
+            }
+        }
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            onPress()
+            window?.performDrag(with: event)
+        }
+    }
+}
+
 enum PanelOutline {
     /// Rounds `view` and draws its hairline edge on the same shape.
     ///

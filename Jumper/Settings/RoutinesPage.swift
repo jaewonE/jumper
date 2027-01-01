@@ -55,17 +55,20 @@ struct RoutinesPage: View {
             makePanel
 
             Panel {
-                LabeledLine(title: L("Missed runs")) {
-                    Picker(L("Missed runs"), selection: Binding(
-                        get: { controller.config.missedRoutines },
-                        set: { policy in controller.updateConfig { $0.missedRoutines = policy } }
-                    )) {
-                        Text(L("Run once")).tag(MissedRoutinePolicy.runOnce)
-                        Text(L("Skip")).tag(MissedRoutinePolicy.skip)
+                VStack(alignment: .leading, spacing: 8) {
+                    LabeledLine(title: L("Missed runs")) {
+                        Picker(L("Missed runs"), selection: Binding(
+                            get: { controller.config.missedRoutines },
+                            set: { policy in controller.updateConfig { $0.missedRoutines = policy } }
+                        )) {
+                            Text(L("Run once")).tag(MissedRoutinePolicy.runOnce)
+                            Text(L("Skip")).tag(MissedRoutinePolicy.skip)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    Footnote(text: L("Runs missed for over 5 minutes because Jumper was closed or the Mac was asleep. “Run once” runs the latest one once when Jumper is back; “Skip” waits for the next scheduled time."))
                 }
             }
 
